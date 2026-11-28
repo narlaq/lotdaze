@@ -73,9 +73,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- buttons ---------- */
 .btn { min-height: 48px; border-radius: 12px; border: 1.5px solid var(--ink); background: var(--surface);
        color: var(--ink); font-weight: 800; font-size: 15px; display: inline-flex; align-items: center;
-       justify-content: center; gap: 8px; padding: 0 16px; text-decoration: none; cursor: pointer; }
+       justify-content: center; gap: 8px; padding: 6px 16px; text-decoration: none; cursor: pointer;
+       text-align: center; line-height: 1.15; }  /* if a label ever wraps, it stays centered */
 .btn.paint { background: var(--paint); color: var(--paint-ink); border: 0; box-shadow: 0 3px 0 var(--paint-ink);
-             font-family: 'Marker', system-ui, sans-serif; font-weight: 400; font-size: 20px; }
+             font-family: 'Marker', system-ui, sans-serif; font-weight: 400; font-size: 19px; }
 .btn.ink { background: var(--ink); color: var(--ground); border: 0; }
 .btn.block { width: 100%; }
 .btn:disabled { opacity: .55; cursor: default; }
@@ -97,7 +98,7 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 14px; resize: ver
 .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .seg.pill { border-radius: 999px; }
 .seg button { flex: 1; min-height: 44px; border: 0; border-right: 1px solid var(--line); background: transparent;
-              color: var(--soft); font-weight: 600; font-size: 14px; cursor: pointer; }
+              color: var(--soft); font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; padding: 0 4px; }
 .seg button:last-child { border-right: 0; }
 .seg button[aria-pressed='true'] { background: var(--ink); color: var(--ground); font-weight: 800; }
 .seg.rsvp button[aria-pressed='true'][data-k='going'] { background: var(--go); color: var(--onfill); }

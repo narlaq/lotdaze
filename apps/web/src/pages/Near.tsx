@@ -22,6 +22,7 @@ export function Near() {
     catch (e) { setErr((e as Error).message + '. Using your home city instead.'); setOrigin({ kind: 'home' }) }
     finally { setBusy(false) }
   }
+  const where = origin.kind === 'device' ? 'you' : origin.kind === 'place' ? origin.label.split(',')[0] : me?.home?.name ?? 'home'
   const opt = (on: boolean) => ({ className: 'card row', style: { width: '100%', minHeight: 60, textAlign: 'left' as const, cursor: 'pointer', border: on ? '2px solid var(--ink)' : '1px solid var(--line)' } })
 
   return (
@@ -53,7 +54,7 @@ export function Near() {
         </div>
       </section>
       <p className="small muted" style={{ margin: 0 }}>Distances are measured to the town, never the spot.</p>
-      <Link to="/" className="btn paint block">Show events within {miles} mi</Link>
+      <Link to="/" className="btn paint block">Show {miles} mi around {where}</Link>
     </main>
   )
 }
