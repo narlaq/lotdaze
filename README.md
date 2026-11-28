@@ -52,7 +52,12 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…03_events.sql` | Event types, saved spots, events, locations, invites, RSVPs, check-ins, updates |
 | `supabase/migrations/…04_access_rules.sql` | Visibility helpers + RLS policies on every table |
 | `supabase/migrations/…05_views_functions.sql` | Workflow functions (the write API) + read views |
-| `supabase/tests/scenario_test.sql` | 4-rider walkthrough, 27 assertions: friends, crew, private events, block, waitlist, must-fail checks |
+| `supabase/migrations/…06_decorum.sql` | 18+ sign-up, settings, staff roles, lot permission, officials coordination, house-rules ack, after-event report |
+| `supabase/migrations/…07_messaging.sql` | Event/crew/DM chats, message requests, staged deletion, reports, moderator review |
+| `supabase/migrations/…08_proper_boltstack.sql` | Proper BoltStack source of truth (`pbs` schema) + public verification |
+| `supabase/migrations/…09_proving_ground.sql` | Aggregate stats for municipalities/police, opt-out, host track record |
+| `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
+| `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 101 assertions across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy from `main` after tests pass |
@@ -65,9 +70,15 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | Profile | `fn_create_profile` (then edit your own row directly; `bike`, `rider_riding_style`, `spot` are direct-edit too) |
 | Friends | `fn_request_connection`, `fn_respond_connection`, `fn_remove_connection`, `fn_block_rider`, `fn_unblock_rider` |
 | Orgs | `fn_create_org`, `fn_join_org`, `fn_invite_to_org`, `fn_review_join_request`, `fn_set_member_role`, `fn_leave_org`, `fn_remove_member` |
-| Events | `fn_create_event`, `fn_invite_to_event`, `fn_submit_rsvp`, `fn_check_in`, `fn_post_event_update` |
+| Events | `fn_create_event`, `fn_invite_to_event`, `fn_submit_rsvp` (pass `p_ack_rules`), `fn_check_in`, `fn_post_event_update`, `fn_file_event_report` |
+| Messaging | `fn_start_dm`, `fn_respond_dm_request`, `fn_send_message`, `fn_delete_message`, `fn_mark_read`, `fn_set_muted`, `fn_report` |
+| Moderation | `fn_review_report`, `fn_admin_review_conversation` (logged) |
+| Proper BoltStack | `fn_pbs_create_my_holder`, `fn_pbs_claim_holder`, `fn_pbs_log_award`, `fn_pbs_witness`, `fn_pbs_stamp`, `fn_pbs_challenge`, `fn_pbs_request_migration`, `fn_pbs_answer_migration`, `fn_pbs_my_awards`, `fn_rider_propers` |
+| PBS staff | `fn_pbs_staff_create_holder`, `fn_pbs_staff_record_witness`, `fn_pbs_rule_challenge`, `fn_pbs_decide_migration`, `fn_pbs_upsert_vibe`, `fn_pbs_upsert_accomplishment`, `fn_pbs_grant_role` |
+| Public (no login) | `fn_pbs_verify_washer`, `fn_pbs_holder_stack`, `fn_pbs_catalog`, `fn_pbs_ledger_head`, `fn_pbs_verify_ledger`, `fn_public_stats` |
+| Stats | `fn_set_my_stats_sharing`, `fn_set_org_stats_sharing`, `fn_track_record` |
 
-Call from the client with `supabase.rpc('fn_submit_rsvp', { p_event, p_response: 'going' })`.
+Call from the client with `supabase.rpc('fn_submit_rsvp', { p_event, p_response: 'going', p_ack_rules: true })`.
 
 ## Turning on deploys
 
@@ -96,7 +107,7 @@ The test job runs on every push and PR right away. The deploy job is skipped unt
 
 ## Next up
 
-- Notifications table + triggers (invite received, location revealed, event changed)
-- Event chat (reuse Rec'd It's thread/message design)
-- Reporting / moderation queue before any public beta
+- Import the real Proper BoltStack catalog from the PBS site's data file
+- Notification triggers for events (invite received, location revealed, event changed) — table exists
+- Storage buckets + rules for permission documents and evidence video
 - Front end: PWA first, same plan as Rec'd It

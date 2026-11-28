@@ -22,16 +22,28 @@ BEGIN
     END IF;
     RAISE NOTICE 'pass: %', label;
 END $$;
+CREATE FUNCTION pg_temp.expect_error(label text, stmt text, pattern text)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE stmt;
+    RAISE EXCEPTION 'FAIL: % (no error raised)', label;
+EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE 'FAIL:%' THEN RAISE; END IF;
+    IF SQLERRM !~* pattern THEN
+        RAISE EXCEPTION 'FAIL: % (wrong error: %)', label, SQLERRM;
+    END IF;
+    RAISE NOTICE 'pass: %', label;
+END $$;
 CREATE FUNCTION pg_temp.as_rider(p_sub text) RETURNS void LANGUAGE sql AS
 $$ SELECT set_config('request.jwt.claim.sub', p_sub, false) $$;
 
 SET client_min_messages = notice;
 SET ROLE authenticated;
 
-SELECT pg_temp.as_rider(:A); SELECT FROM fn_create_profile('ace_wheelies',  'Ace',  'Kalamazoo, MI');
-SELECT pg_temp.as_rider(:B); SELECT FROM fn_create_profile('bree636',       'Bree', 'Portage, MI');
-SELECT pg_temp.as_rider(:C); SELECT FROM fn_create_profile('cole.12oclock', 'Cole', 'Battle Creek, MI');
-SELECT pg_temp.as_rider(:D); SELECT FROM fn_create_profile('dre_stoppies',  'Dre',  'Kalamazoo, MI');
+SELECT pg_temp.as_rider(:A); SELECT FROM fn_create_profile('ace_wheelies', true, true,  p_display_name => 'Ace', p_home_area =>  'Kalamazoo, MI');
+SELECT pg_temp.as_rider(:B); SELECT FROM fn_create_profile('bree636', true, true,       p_display_name => 'Bree', p_home_area => 'Portage, MI');
+SELECT pg_temp.as_rider(:C); SELECT FROM fn_create_profile('cole.12oclock', true, true, p_display_name => 'Cole', p_home_area => 'Battle Creek, MI');
+SELECT pg_temp.as_rider(:D); SELECT FROM fn_create_profile('dre_stoppies', true, true,  p_display_name => 'Dre', p_home_area =>  'Kalamazoo, MI');
 CREATE TEMP TABLE ids AS SELECT handle::text, rider_id FROM rider;
 
 -- 1. Friend request + accept --------------------------------------------------
@@ -167,5 +179,366 @@ SELECT pg_temp.expect('canceled update cancels the event',
 SELECT pg_temp.expect('turnout counts going riders as no-shows before check-in',
     (SELECT no_shows FROM vw_event_turnout WHERE title = 'Crew Ride Out'), 2::bigint);
 
+-- =============================================================================
+-- 11. DECORUM (006)
+-- =============================================================================
+\set E '''eeeeeeee-0000-0000-0000-000000000005'''
+\set F '''ffffffff-0000-0000-0000-000000000006'''
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('sign-up without 18+ attestation refused',
+    $q$SELECT fn_create_profile('eve.wrench', false, true)$q$, '18 and older');
+SELECT pg_temp.expect_error('sign-up without accepting terms refused',
+    $q$SELECT fn_create_profile('eve.wrench', true, false)$q$, 'accept the terms');
+SELECT FROM fn_create_profile('eve.wrench', true, true, p_display_name => 'Eve');
+SELECT pg_temp.as_rider(:F);
+SELECT FROM fn_create_profile('bree_newphone', true, true, p_display_name => 'Bree (new phone)');
+INSERT INTO ids SELECT handle::text, rider_id FROM rider WHERE handle IN ('eve.wrench', 'bree_newphone');
+SELECT pg_temp.expect('terms version recorded at sign-up',
+    (SELECT terms_version FROM rider WHERE rider_id = fn_me()), '2026-11-28');
+
+SELECT pg_temp.as_rider(:A);
+INSERT INTO spot (owner_rider_id, name, address) VALUES (fn_me(), 'Old Kmart lot', '123 Westnedge Ave');
+INSERT INTO spot_permission (spot_id, permission_type, granted_by_name, granted_by_contact, granted_on, expires_on,
+                             scope_notes, recorded_by)
+SELECT spot_id, 'owner_written', 'Dave (property manager)', '269-555-0100', current_date - 1, current_date + 365,
+       'Sundays 10-4, gone by dark', fn_me()
+FROM spot WHERE name = 'Old Kmart lot';
+SELECT FROM fn_create_event('LOT_DAY', 'Rules Lot Day', now() + interval '2 days', 'Portage, MI',
+    p_visibility => 'public', p_house_rules => 'Respect the lot. No street riding on the way out.',
+    p_spot_id => (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'));
+
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('lot permission shows as confirmed',
+    (SELECT permission_status FROM vw_event_decorum
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Rules Lot Day')), 'confirmed');
+SELECT pg_temp.expect('owner contact details private to the spot owner',
+    (SELECT count(*) FROM spot_permission), 0::bigint);
+SELECT pg_temp.expect('no spot on file = unconfirmed (encouraged, not forced)',
+    (SELECT permission_status FROM vw_event_decorum
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Fall Bike Show')), 'unconfirmed');
+SELECT pg_temp.expect_error('RSVP going without acknowledging house rules refused',
+    $q$SELECT fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Rules Lot Day'), 'going')$q$,
+    'acknowledge the house rules');
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Rules Lot Day'), 'going', p_ack_rules => true);
+SELECT pg_temp.expect('acknowledgment recorded',
+    (SELECT i_acknowledged_rules FROM vw_event_decorum
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Rules Lot Day')), true);
+
+SELECT pg_temp.as_rider(:A);
+INSERT INTO event_coordination (event_id, agency_name, agency_kind, contact_name, contact_info, contacted_on,
+                                method, recorded_by)
+SELECT event_id, 'Portage PD', 'police', 'Sgt. Example', 'front desk', current_date, 'in_person', fn_me()
+FROM event WHERE title = 'Crew Ride Out';
+INSERT INTO event_role (event_id, rider_id, role, assigned_by)
+SELECT event_id, fn_me(), 'road_captain', fn_me() FROM event WHERE title = 'Crew Ride Out';
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('riders see the "officials coordinated" badge',
+    (SELECT officials_coordinated FROM vw_event_decorum
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Crew Ride Out')), true);
+SELECT pg_temp.expect('riders cannot see coordination contact details',
+    (SELECT count(*) FROM event_coordination), 0::bigint);
+SELECT pg_temp.expect('ride out shows its road captain',
+    (SELECT roles -> 0 ->> 'role' FROM vw_event_decorum
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Crew Ride Out')), 'road_captain');
+
+-- =============================================================================
+-- 12. MESSAGING (007)
+-- =============================================================================
+SELECT pg_temp.expect('RSVP going put Bree in the ride-out chat',
+    (SELECT count(*) FROM vw_my_conversations WHERE title = 'Crew Ride Out'), 1::bigint);
+SELECT FROM fn_send_message((SELECT conversation_id FROM conversation c JOIN event e USING (event_id)
+                             WHERE e.title = 'Crew Ride Out'), 'Who''s bringing the cones?');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('RSVP not going = out of the chat',
+    (SELECT count(*) FROM vw_my_conversations WHERE title = 'Crew Ride Out'), 0::bigint);
+SELECT pg_temp.expect('left the crew = out of the crew chat',
+    (SELECT count(*) FROM vw_my_conversations WHERE kind = 'crew'), 0::bigint);
+
+-- Spot drops in chat follow the location reveal rule.
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Reveal Lot Day', now() + interval '3 days', 'Portage, MI',
+    p_visibility => 'friends', p_location_reveal_at => now() + interval '2 days', p_place_name => 'TBA lot');
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Reveal Lot Day'), 'maybe');
+SELECT pg_temp.expect_error('non-host cannot drop the spot',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM conversation c JOIN event e USING (event_id)
+                               WHERE e.title = 'Reveal Lot Day'), 'it''s at my place', 'location')$q$,
+    'Only hosts can post the spot');
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_send_message((SELECT conversation_id FROM conversation c JOIN event e USING (event_id)
+                             WHERE e.title = 'Reveal Lot Day'), 'Back lot behind the old Kmart', 'location');
+SELECT FROM fn_send_message((SELECT conversation_id FROM conversation c JOIN event e USING (event_id)
+                             WHERE e.title = 'Reveal Lot Day'), 'Spot drops Saturday. Bring water.');
+SELECT pg_temp.expect('host sees both messages',
+    (SELECT count(*) FROM message m JOIN conversation c USING (conversation_id) JOIN event e USING (event_id)
+      WHERE e.title = 'Reveal Lot Day'), 2::bigint);
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('member sees the chat but not the spot drop before reveal',
+    (SELECT string_agg(m.kind, ',') FROM message m JOIN conversation c USING (conversation_id) JOIN event e USING (event_id)
+      WHERE e.title = 'Reveal Lot Day'), 'text');
+
+-- DMs: friends open, strangers = message request.
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('DM to a non-friend starts as a request',
+    (fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))).dm_status, 'requested');
+SELECT FROM fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'Saw your stoppies, sick');
+SELECT pg_temp.expect_error('only one message until they accept',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'hello??')$q$,
+    'Wait for them to accept');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('recipient sees an incoming request',
+    (SELECT is_incoming_request FROM vw_my_conversations WHERE kind = 'dm'), true);
+SELECT FROM fn_respond_dm_request((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), true);
+SELECT FROM fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'Appreciate it!');
+SELECT pg_temp.expect('accepted DM flows both ways',
+    (SELECT count(*) FROM message m JOIN vw_my_conversations v USING (conversation_id) WHERE v.kind = 'dm'), 2::bigint);
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('cannot DM someone who blocked you',
+    $q$SELECT fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))$q$, 'Rider not found');
+SELECT pg_temp.expect('crew owner is in the crew chat',
+    (SELECT count(*) FROM vw_my_conversations WHERE kind = 'crew'), 1::bigint);
+
+-- After the event: read-only.
+SELECT FROM fn_create_event('LOT_DAY', 'Past Lot Day', now() - interval '30 minutes', 'Portage, MI',
+    p_visibility => 'public', p_ends_at => now() - interval '5 minutes',
+    p_spot_id => (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'));
+SELECT pg_temp.expect_error('chat is read-only once the event is over',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM conversation c JOIN event e USING (event_id)
+                               WHERE e.title = 'Past Lot Day'), 'anyone find a glove?')$q$, 'read-only');
+
+-- Reports.
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_report('rider', (SELECT rider_id FROM ids WHERE handle = 'cole.12oclock'), 'spam', 'test report');
+SELECT pg_temp.expect('reporter sees own report', (SELECT count(*) FROM report), 1::bigint);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('others cannot see reports', (SELECT count(*) FROM report), 0::bigint);
+
+-- Staged deletion: hide -> moderator review window -> purge.
 RESET ROLE;
+CREATE TEMP TABLE ride_chat AS
+    SELECT conversation_id FROM conversation WHERE event_id = (SELECT event_id FROM event WHERE title = 'Crew Ride Out');
+GRANT SELECT ON ride_chat TO authenticated;
+UPDATE conversation SET hidden_at = now() - interval '1 minute'
+WHERE conversation_id = (SELECT conversation_id FROM ride_chat);
+INSERT INTO platform_staff (rider_id, role) SELECT rider_id, 'moderator' FROM ids WHERE handle = 'dre_stoppies';
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('hidden chat disappears for members',
+    (SELECT count(*) FROM vw_my_conversations WHERE title = 'Crew Ride Out'), 0::bigint);
+SELECT pg_temp.expect('hidden chat messages unreadable by members',
+    (SELECT count(*) FROM message m JOIN conversation c USING (conversation_id)
+      WHERE c.event_id = (SELECT event_id FROM event WHERE title = 'Crew Ride Out')), 0::bigint);
+SELECT pg_temp.expect_error('non-moderator cannot use the review path',
+    $q$SELECT fn_admin_review_conversation((SELECT conversation_id FROM conversation c JOIN event e USING (event_id)
+                                             WHERE e.title = 'Crew Ride Out'), 'curious')$q$, 'Moderators only');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('moderator can review a hidden chat before purge',
+    (SELECT count(*) FROM fn_admin_review_conversation((SELECT conversation_id FROM ride_chat), 'report review')),
+    1::bigint);
+RESET ROLE;
+SELECT pg_temp.expect('moderator review is written to the audit log',
+    (SELECT count(*) FROM audit_log WHERE new_row ->> 'action' = 'admin_review'), 1::bigint);
+UPDATE conversation SET purge_at = now() - interval '1 minute'
+WHERE event_id = (SELECT event_id FROM event WHERE title = 'Crew Ride Out');
+SELECT pg_temp.expect('purge job deletes messages past 30 days', fn_run_chat_lifecycle() >= 1, true);
+SELECT pg_temp.expect('purged chat has no messages left',
+    (SELECT count(*) FROM message m JOIN conversation c USING (conversation_id)
+      WHERE c.event_id = (SELECT event_id FROM event WHERE title = 'Crew Ride Out')), 0::bigint);
+SET ROLE authenticated;
+
+-- =============================================================================
+-- 13. PROPER BOLTSTACK (008)
+-- =============================================================================
+RESET ROLE;
+INSERT INTO pbs.staff (rider_id, role) SELECT rider_id, 'pbs_admin' FROM ids WHERE handle = 'ace_wheelies';
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_upsert_vibe('FIRSTS', 'Firsts');
+SELECT fn_pbs_upsert_accomplishment('FIRST_LOT_DAY', 'FIRSTS', 'First lot day');
+SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie',
+                                    p_min_witnesses => 2::smallint, p_evidence_guidance => 'Video preferred');
+
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('catalog is public', (SELECT count(*) FROM fn_pbs_catalog()), 2::bigint);
+SELECT pg_temp.expect_error('PBS tables are not reachable directly',
+    'SELECT count(*) FROM pbs.holder', 'permission denied');
+RESET ROLE; SET ROLE authenticated;
+
+SELECT pg_temp.as_rider(:B);
+CREATE TEMP TABLE codes AS SELECT 'bree'::text AS who, public_code FROM fn_pbs_create_my_holder('Bree');
+GRANT SELECT ON codes TO anon;
+SELECT pg_temp.as_rider(:C); INSERT INTO codes SELECT 'cole', public_code FROM fn_pbs_create_my_holder('Cole');
+SELECT pg_temp.as_rider(:D); INSERT INTO codes SELECT 'dre',  public_code FROM fn_pbs_create_my_holder('Dre');
+SELECT pg_temp.expect_error('one PBS profile per account',
+    $q$SELECT fn_pbs_create_my_holder('Dre again')$q$, 'already have');
+
+-- logged -> witnessed -> proper
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_pbs_log_award('first_lot_day', now() - interval '1 hour',
+    p_event_id => (SELECT event_id FROM event WHERE title = 'Past Lot Day'), p_area => 'Portage, MI');
+SELECT pg_temp.expect('self-logged accomplishment starts as logged',
+    (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'logged');
+SELECT pg_temp.expect_error('cannot witness your own',
+    $q$SELECT fn_pbs_witness((SELECT award_id FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'))$q$,
+    'own accomplishment');
+SELECT pg_temp.expect_error('cannot log the same accomplishment twice',
+    $q$SELECT fn_pbs_log_award('FIRST_LOT_DAY', now())$q$, 'Already logged');
+CREATE TEMP TABLE awards AS SELECT award_id, accomplishment_code FROM fn_pbs_my_awards();
+SELECT pg_temp.expect_error('non-stamper cannot stamp',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'PBS-0001')$q$,
+    'Stampers only');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('cannot stamp before it is witnessed',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'PBS-0001')$q$,
+    'Needs 1 witness');
+SELECT pg_temp.as_rider(:C);
+SELECT fn_pbs_witness((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'Was right there');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('one witness (default) = witnessed, proper pending',
+    (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'witnessed');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('stamper issues the proper',
+    fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'pbs-0001'), 'PBS-0001');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('stamped = proper (fully valid)',
+    (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'proper');
+
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('anyone can verify a washer serial',
+    (SELECT status || ':' || holder_name FROM fn_pbs_verify_washer('pbs-0001')), 'valid:Bree');
+SELECT pg_temp.expect('public stack shows propers',
+    (SELECT count(*) FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))), 1::bigint);
+RESET ROLE; SET ROLE authenticated;
+
+-- A friend logs it for you -> they're the first witness. This one needs 2.
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_pbs_log_award('TWELVE_OCLOCK', now() - interval '2 hours', 'video', 'https://example.com/clip.mp4',
+                             p_for_holder_code => (SELECT public_code FROM codes WHERE who = 'bree'));
+SELECT pg_temp.as_rider(:B);
+INSERT INTO awards SELECT award_id, accomplishment_code FROM fn_pbs_my_awards() WHERE accomplishment_code = 'TWELVE_OCLOCK';
+SELECT pg_temp.expect('friend who logged it counts as a witness',
+    (SELECT witness_count FROM fn_pbs_my_awards() WHERE accomplishment_code = 'TWELVE_OCLOCK'), 1::bigint);
+SELECT pg_temp.expect('needs its own minimum (2) before witnessed',
+    (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'TWELVE_OCLOCK'), 'logged');
+SELECT pg_temp.as_rider(:D);
+SELECT fn_pbs_witness((SELECT award_id FROM awards WHERE accomplishment_code = 'TWELVE_OCLOCK'));
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('partial (witnessed, no proper yet) is kept',
+    (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'TWELVE_OCLOCK'), 'witnessed');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('LotDaze profile shows only stamped propers',
+    (SELECT count(*) FROM fn_rider_propers((SELECT rider_id FROM ids WHERE handle = 'bree636'))), 1::bigint);
+
+-- Staff-made profile for someone not on the app, claimed later with its one-time code.
+SELECT pg_temp.as_rider(:A);
+CREATE TEMP TABLE staff_holder AS SELECT * FROM fn_pbs_staff_create_holder('Eve');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('wrong claim code refused',
+    $q$SELECT fn_pbs_claim_holder((SELECT public_code FROM staff_holder), 'NOPE123456')$q$, 'Code not valid');
+SELECT pg_temp.expect('right claim code links the profile',
+    fn_pbs_claim_holder((SELECT public_code FROM staff_holder), lower((SELECT claim_code FROM staff_holder))),
+    (SELECT holder_id FROM staff_holder));
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect_error('claim code is single-use',
+    $q$SELECT fn_pbs_claim_holder((SELECT public_code FROM staff_holder), (SELECT claim_code FROM staff_holder))$q$,
+    'Code not valid');
+
+-- Migration, path 1: old account confirms.
+SELECT FROM fn_pbs_request_migration((SELECT public_code FROM codes WHERE who = 'bree'), 'old_account_confirm');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('old account is notified of the request',
+    (SELECT count(*) FROM notification WHERE kind = 'pbs_migration_requested'), 1::bigint);
+SELECT fn_pbs_answer_migration((SELECT (payload ->> 'migration_id')::uuid FROM notification
+                                 WHERE kind = 'pbs_migration_requested'), true);
+SELECT pg_temp.expect('old account no longer holds the profile', (SELECT count(*) FROM fn_pbs_my_awards()), 0::bigint);
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('new account has every award, partials included',
+    (SELECT count(*) FROM fn_pbs_my_awards()), 2::bigint);
+SELECT pg_temp.expect('new account notified', (SELECT count(*) FROM notification
+    WHERE kind = 'pbs_migration_completed' AND payload ->> 'direction' = 'moved_here'), 1::bigint);
+
+-- Migration, path 2: old account unreachable -> witness statement + admin + waiting period.
+SELECT pg_temp.as_rider(:B);   -- Bree's old account is free again; pretend it's Cole's new account
+CREATE TEMP TABLE mig AS SELECT fn_pbs_request_migration((SELECT public_code FROM codes WHERE who = 'cole'),
+    'admin_review', (SELECT public_code FROM codes WHERE who = 'dre'), 'This is Cole, he lost his phone') AS id;
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('only the configured admin role decides migrations',
+    $q$SELECT fn_pbs_decide_migration((SELECT id FROM mig), true, 'ok')$q$, 'Not allowed');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('admin approval waits out the waiting period',
+    $q$SELECT fn_pbs_decide_migration((SELECT id FROM mig), true, 'ok')$q$, 'Waiting period');
+RESET ROLE;
+UPDATE pbs.migration SET eligible_at = now() - interval '1 minute' WHERE migration_id = (SELECT id FROM mig);
+SET ROLE authenticated; SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_decide_migration((SELECT id FROM mig), true, 'Verified with Dre in person');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('old account notified it moved away',
+    (SELECT count(*) FROM notification WHERE payload ->> 'direction' = 'moved_away'), 1::bigint);
+
+-- Challenge upheld -> voided, still visible as voided.
+SELECT pg_temp.as_rider(:D);
+SELECT fn_pbs_challenge((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'),
+                        'Test challenge: claims a lot day that was not attended');
+SELECT pg_temp.as_rider(:A);
+RESET ROLE;
+CREATE TEMP TABLE ch AS SELECT challenge_id FROM pbs.challenge;
+GRANT SELECT ON ch TO authenticated;
+SET ROLE authenticated; SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_rule_challenge((SELECT challenge_id FROM ch), true, 'Upheld for test');
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('voided washer verifies as voided',
+    (SELECT status FROM fn_pbs_verify_washer('PBS-0001')), 'voided');
+
+-- =============================================================================
+-- 14. PROVING GROUND (009)
+-- =============================================================================
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('only hosts file the after-event report',
+    $q$SELECT fn_file_event_report((SELECT event_id FROM event WHERE title = 'Past Lot Day'), 10)$q$, 'Only hosts');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('report waits until the event has started',
+    $q$SELECT fn_file_event_report((SELECT event_id FROM event WHERE title = 'Rules Lot Day'), 10)$q$, 'not started');
+SELECT pg_temp.expect_error('incidents need a summary',
+    $q$SELECT fn_file_event_report((SELECT event_id FROM event WHERE title = 'Past Lot Day'), 40, true, 1::smallint)$q$,
+    'event_report_check');
+SELECT FROM fn_file_event_report((SELECT event_id FROM event WHERE title = 'Past Lot Day'), 40, true, 0::smallint,
+                                 p_police_contact => 'friendly_check', p_notes => 'Officer stopped by, all good');
+SELECT pg_temp.expect('report marks the event completed',
+    (SELECT status FROM event WHERE title = 'Past Lot Day'), 'completed'::event_status);
+
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('small cells suppressed (1 event < 3)', (SELECT count(*) FROM fn_public_stats()), 0::bigint);
+RESET ROLE;
+UPDATE app_setting SET value = '1' WHERE key = 'stats_min_events_per_cell';
+SET ROLE anon;
+SELECT pg_temp.expect('public stats: area, headcount, permission rate, police contact outcome',
+    (SELECT area || '|' || events || '|' || headcount || '|' || permission_confirmed_pct || '|' ||
+            left_clean_pct || '|' || incident_free_events || '|' || police_contacts::text
+     FROM fn_public_stats('Portage, MI')),
+    'portage, mi|1|40|100.0|100.0|1|{"friendly_check": 1}');
+RESET ROLE; SET ROLE authenticated; SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('host track record visible to riders',
+    (SELECT events_completed || '/' || incident_free FROM fn_track_record(p_host_rider => (SELECT rider_id FROM ids WHERE handle = 'ace_wheelies'))),
+    '1/1');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_my_stats_sharing(false);
+RESET ROLE; SET ROLE anon;
+SELECT pg_temp.expect('one-toggle opt-out removes the host''s events', (SELECT count(*) FROM fn_public_stats()), 0::bigint);
+
+-- =============================================================================
+-- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
+-- =============================================================================
+SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);
+SELECT pg_temp.expect('ledger head is published', (SELECT length(entry_hash) FROM fn_pbs_ledger_head()), 64);
+RESET ROLE;
+SELECT pg_temp.expect_error('awards are append-only, even for the database owner',
+    'DELETE FROM pbs.award', 'append-only');
+SELECT pg_temp.expect_error('ledger is append-only', 'UPDATE pbs.ledger SET payload = ''{}''', 'append-only');
+ALTER TABLE pbs.ledger DISABLE TRIGGER tr_ledger_append_only;          -- simulate someone with full access tampering
+UPDATE pbs.ledger SET payload = payload || '{"display_name": "Someone Else"}' WHERE seq = 10;
+ALTER TABLE pbs.ledger ENABLE TRIGGER tr_ledger_append_only;
+SELECT pg_temp.expect('tampering is detected at the exact entry',
+    (SELECT ok::text || ':' || first_bad_seq FROM fn_pbs_verify_ledger()), 'false:10');
+
 \echo 'ALL SCENARIO CHECKS PASSED'
