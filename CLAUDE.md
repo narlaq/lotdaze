@@ -1,6 +1,8 @@
 # LotDaze — working notes for Claude
 
 Meet-up coordination app for stunt riders and bike life (lot days, ride outs, shows, hang outs).
+**Read `docs/concept.md` first** — the why (a proving ground that stunt riding done right gets
+accepted, like skateboarding did), the four pillars, and the Proper BoltStack partnership.
 "LotDaze" is a placeholder name. Owner: Lucas (narlaq). Sister project: narlaq/Rec-d-It — same
 architecture and conventions; borrow from it freely (e.g. its messaging design for event chat).
 
@@ -29,6 +31,19 @@ Defaults: events `friends` visibility; exact spot in `event_location` with its o
 (reveal time, optional RSVP-required); blocks hide everything both ways; profiles store handles and
 city-level area only — no legal names, emails, phones, addresses. Keep it that way.
 
+## Proper BoltStack (schema `pbs`) — handle with care
+- It is the **source of truth** for accomplishments. `pbs` is not exposed through the API; everything
+  goes through `public.fn_pbs_*`. Never grant API roles access to `pbs` tables.
+- Append-only: awards, witnesses, propers, voids, ledger refuse UPDATE/DELETE. Corrections happen by
+  challenge -> void, never by editing.
+- Every pbs insert/update is hash-chained in `pbs.ledger`. `fn_pbs_verify_ledger()` must stay `ok`.
+- Witness and stamper are different functions and must differ from the holder.
+- First PBS admin is granted by hand once: `INSERT INTO pbs.staff (rider_id, role) ... 'pbs_admin'`.
+
+## Tunable rules
+All live in `app_setting` (app) and `pbs.setting` (Proper BoltStack) — table in docs/concept.md.
+Change them with an UPDATE in a new migration.
+
 ## Running tests locally
 ```bash
 psql -v ON_ERROR_STOP=1 -f supabase/tests/ci_bootstrap.sql     # fresh, empty database
@@ -36,10 +51,15 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-11-17)
-- Done: schema 001–005 (riders, bikes, connections, orgs, events, locations, invites, RSVP/waitlist,
-  check-ins, host updates, RLS, workflow functions, views); scenario test (27 checks); CI + deploy.
-- Next: Supabase project + scoped token (see README "Turning on deploys") + repo secrets → first deploy; notifications; event chat; report/moderation
-  queue before any public beta; PWA front end (same plan as Rec'd It).
+## Status (2026-11-28)
+- Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
+  006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
+  007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
+  008 Proper BoltStack (catalog, holders, links, awards, witnesses, propers, challenges, migrations,
+  hash-chained ledger, public verification); 009 proving-ground stats with opt-out.
+  Scenario test: 101 checks. CI + deploy pipeline (token needs Database: Read — see README).
+- Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
+  data file; decide which PBS partials show publicly; Supabase Storage buckets for permission docs
+  and evidence video; PWA front end.
 - Name candidates: PullUp (favorite), Kickstand, RollCall, Twelve O'Clock, Clutch, Rev'd Up,
   Wheelie Down?, LotDaze. Availability (App Store, domains, trademark) not yet checked.
