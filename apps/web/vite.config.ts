@@ -1,11 +1,17 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
 
 // Installable app (PWA): add to home screen on iPhone/Android, opens full-screen like a native app.
-export default defineConfig({
+export default defineConfig(({ mode, command }) => {
+  // Fail the build loudly if the Supabase settings are missing, instead of shipping a blank page.
+  const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env }
+  if (command === 'build' && (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY)) {
+    throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set as BUILD variables (Cloudflare: Settings → Build → Variables and secrets).')
+  }
+  return {
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
     react(),
@@ -34,4 +40,5 @@ export default defineConfig({
     })
   ],
   test: { environment: 'node', include: ['src/**/*.test.ts'] }
+}
 })

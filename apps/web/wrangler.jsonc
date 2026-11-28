@@ -1,0 +1,13 @@
+// Cloudflare Workers config for hosting the web app (static files only, no server code).
+// Workers Builds runs `npm run build` (makes ./dist), then `npx wrangler deploy` uploads ./dist.
+{
+  "name": "lotdaze",
+  "compatibility_date": "2026-11-28",
+  "assets": {
+    // The build output folder.
+    "directory": "./dist",
+    // Single-page app: any address that isn't a real file gets index.html, and the app's
+    // router shows the right screen (so /e/<id> links and refreshes work).
+    "not_found_handling": "single-page-application"
+  }
+}

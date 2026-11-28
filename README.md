@@ -113,22 +113,26 @@ The test job runs on every push and PR right away. The deploy job is skipped unt
    from that, the project ref, and the `SUPABASE_DB_PASSWORD` secret (any characters are fine).
 5. Re-run the **Database** workflow (Actions tab → Run workflow) or push any change under `supabase/`.
 
-## Web app hosting (Cloudflare Pages — free, already where recd-it.app's DNS lives)
+## Web app hosting (Cloudflare Workers — free, already where recd-it.app's DNS lives)
 
-1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → pick `narlaq/lotdaze`.
-2. Build settings: Framework preset **None** (or Vite) · Root directory **`apps/web`** ·
-   Build command **`npm run build`** · Output directory **`dist`**.
-3. Environment variables (Production *and* Preview): `VITE_SUPABASE_URL` =
-   `https://patqhjoxxicpmohrepfu.supabase.co`, `VITE_SUPABASE_ANON_KEY` = the **anon public** key
-   (Supabase → Project Settings → API). Both are safe in a browser app; RLS does the protecting.
-   Never put the `service_role` key anywhere in the web app.
-4. After the first deploy: the project's **Custom domains** → add `lotdaze.recd-it.app`
-   (Cloudflare adds the DNS record itself). Single-page routing works out of the box.
+`apps/web/wrangler.jsonc` tells Cloudflare what to upload (`./dist`) and to serve the app for every
+address (single-page app). Setup, once:
+
+1. Cloudflare → **Workers & Pages → Create → Import a repository** → `narlaq/lotdaze`.
+2. Project name `lotdaze` · Build command **`npm run build`** · Deploy command **`npx wrangler deploy`** ·
+   Advanced settings → **Path `apps/web`**.
+3. **Build** variables (needed while building, not at runtime):
+   `VITE_SUPABASE_URL` = `https://patqhjoxxicpmohrepfu.supabase.co` and `VITE_SUPABASE_ANON_KEY` =
+   the **anon public** key (Supabase → Project Settings → API). Both are safe in a browser app; RLS
+   does the protecting. Never put the `service_role` key in the web app. If you add them after the
+   first deploy: the Worker → **Settings → Build → Variables and secrets**, then retry the build.
+   (The build fails with a clear message if they're missing.)
+4. The Worker → **Settings → Domains & Routes → Add → Custom domain** → `lotdaze.recd-it.app`.
 5. Supabase → **Authentication → URL Configuration**: Site URL `https://lotdaze.recd-it.app`;
    Redirect URLs add `https://lotdaze.recd-it.app/**`, `http://localhost:5173/**` and
-   `https://*.lotdaze.pages.dev/**` (preview builds).
+   `https://*-lotdaze.*.workers.dev/**` (preview builds).
 
-Every push to `main` then rebuilds the site; pull requests get their own preview URL.
+Every push to `main` then rebuilds and redeploys; with preview builds on, pull requests get a preview URL.
 GitHub Actions (`web.yml`) separately typechecks, tests and builds every change.
 
 ## Sign-in (email: code + link)
