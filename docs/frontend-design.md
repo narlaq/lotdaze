@@ -35,7 +35,9 @@ RSVP = traffic semantics: **Going** go-green ✓ · **Maybe** paint-yellow – �
   profiles. 34–64px, weight 400, rotated −1.5° to −4°. Never for body copy, times or places.
 - **Marker** — *Permanent Marker* (Apache-2.0): section labels ("Who's going", "Garage"), the date
   headers, the primary button label. 15–26px.
-- **Body** — system-ui stack: everything else. 17/14/13; times `tabular-nums`.
+- **Body** — system-ui stack: everything else.
+- *Decided:* **marker** labels, not stencil. The stencil font (Saira Stencil One, OFL) is kept only
+  for stickers (garage sticker-bomb). 17/14/13; times `tabular-nums`.
 - Fonts are self-hosted from `public/fonts/*.woff2` (pulled from the open-source Fontsource npm
   packages) — no Google Fonts requests.
 
@@ -51,6 +53,25 @@ RSVP = traffic semantics: **Going** go-green ✓ · **Maybe** paint-yellow – �
 Tokens added: `--grain` (`rgba(27,28,30,.075)` / `rgba(255,255,255,.055)`) and `--tape`
 (`rgba(242,194,48,.62)` / `rgba(245,200,66,.42)`).
 
+## Adopted extras
+- **Tagged empty states:** a faint, rotated tag ("no lot days yet") + spray arrow pointing at two
+  plain, clear actions. The explanation line stays in body type.
+- **Sticker-bombed garage:** tiles knocked 1–2° crooked, 1–2 stickers each (crew, PBS, club).
+
+## Location
+- **Home filter row:** a "near" chip (opens the picker) + 10 / 25 / 50 / 100 mi segmented control.
+  Cards show distance in whole miles ("· 4 mi"), measured to the town.
+- **Picker screen:** Use my location · Home city · Somewhere else (city search) + range up to 250 mi.
+- **Device location in the app:** `navigator.geolocation.getCurrentPosition` *only on tap*,
+  `enableHighAccuracy: false`; round to 2 decimals before calling `fn_events_near(lat, lng, miles)`;
+  never write it anywhere. Denied permission → fall back to home city, no nagging.
+- **Navigate (revealed spots only):**
+  - iOS: `https://maps.apple.com/?daddr=<lat>,<lng>` (opens Apple Maps)
+  - Android: `geo:<lat>,<lng>?q=<lat>,<lng>(<place name>)` (opens the rider's default nav app)
+  - Waze button: `https://waze.com/ul?ll=<lat>,<lng>&navigate=yes`
+- **Hosts setting a spot:** pin-drop on an OpenStreetMap-based map (no Google).
+- **Attribution:** show "Place data © GeoNames (geonames.org), CC BY 4.0" on the About screen.
+
 ## Theme switching
 - Light / Dark / **System** (default: follow the phone) in Me → Appearance.
 - Quick sun/moon toggle in the Home header. Choice stored per device.
@@ -65,6 +86,7 @@ Tokens added: `--grain` (`rgba(27,28,30,.075)` / `rgba(255,255,255,.055)`) and `
 - Host spot drops show as a locked dashed card until the location's reveal time.
 
 ## Screens in the mockups
-Sign in (6-digit code + link fallback, 18+ note) · Home (week, inline RSVP, decorum badges) ·
-Event (hidden spot, permission + house rules, roster with bikes, chat button) · Event chat ·
-Me (garage photos/videos — optional, Proper BoltStack stack, appearance, stats opt-out).
+Sign in (6-digit code + link fallback, 18+ note) · Home (week, near/range filter, inline RSVP,
+decorum badges) · Event (hidden spot; revealed spot with Navigate/Waze) · Event chat ·
+Me (garage photos/videos — optional, Proper BoltStack stack, appearance, stats opt-out) ·
+Find events near (picker) · extras: tagged empty state, sticker-bombed garage.

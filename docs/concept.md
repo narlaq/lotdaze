@@ -44,6 +44,18 @@ rider-host can opt out in one toggle.** Small cells (fewer than 3 events) are su
 event can be picked out. Intended use: justifying future events with the right people —
 municipalities and police.
 
+## Near me (without giving the spot away)
+- Every event has an **area point** = the center of its town (`event.area_place_id`), never the lot.
+  Search distances are measured to that point and returned in whole miles.
+- Search from: **home city** (saved), **any city** (way-out-of-town rides), or **device location**
+  (asked only on tap, rounded to ~1 km on the phone *and* again in the database, used for that one
+  search, never stored). Range: 10 / 25 / 50 / 100 / 250 mi (server caps at 500).
+- Access rules still apply to results: friends-only, crew-only, blocks and hidden spots all hold.
+- Once a spot is revealed, **Navigate** opens the rider's own maps app (Apple Maps / default Android
+  navigation app / Waze). Nothing opens before the reveal, because there's nothing to open.
+- City list: GeoNames via the `cities.json` package, **CC BY 4.0 — the app must show
+  "Place data © GeoNames (geonames.org), CC BY 4.0"** (About screen is enough).
+
 ## Proper BoltStack integration
 
 **Separate but integrated.** A PBS *holder* (accomplishment profile) and a LotDaze *rider* each

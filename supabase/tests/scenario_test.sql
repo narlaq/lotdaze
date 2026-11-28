@@ -527,6 +527,52 @@ RESET ROLE; SET ROLE anon;
 SELECT pg_temp.expect('one-toggle opt-out removes the host''s events', (SELECT count(*) FROM fn_public_stats()), 0::bigint);
 
 -- =============================================================================
+-- 16. NEAR ME (010/011): home city, chosen city, device point — and no spot leaks
+-- =============================================================================
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('city search puts the prefix match first',
+    (SELECT label FROM fn_search_places('portag', 'MI') LIMIT 1), 'Portage, MI');
+SELECT pg_temp.expect('city search tolerates a typo',
+    (SELECT count(*) > 0 FROM fn_search_places('Kalamazo')), true);
+SELECT pg_temp.expect_error('near-home needs a home city', 'SELECT * FROM fn_events_near_home(25)', 'home city first');
+UPDATE rider SET home_place_id = (SELECT place_id FROM fn_search_places('Portage', 'MI') LIMIT 1) WHERE rider_id = fn_me();
+
+SELECT pg_temp.as_rider(:A);
+UPDATE rider SET home_place_id = (SELECT place_id FROM fn_search_places('Kalamazoo', 'MI') LIMIT 1) WHERE rider_id = fn_me();
+SELECT FROM fn_create_event('LOT_DAY', 'Kzoo Spot A', now() + interval '4 days', 'Kalamazoo, MI', p_visibility => 'public',
+    p_place_name => 'North lot', p_latitude => 42.3300, p_longitude => -85.5900);
+SELECT FROM fn_create_event('LOT_DAY', 'Kzoo Spot B', now() + interval '5 days', 'Kalamazoo, MI', p_visibility => 'public',
+    p_place_name => 'South lot', p_latitude => 42.2400, p_longitude => -85.6100, p_location_reveal_at => now() + interval '4 days');
+SELECT FROM fn_create_event('HANG_OUT', 'Kzoo Friends Only', now() + interval '6 days', 'Kalamazoo, MI', p_visibility => 'friends');
+SELECT FROM fn_create_event('BIKE_NIGHT', 'Detroit Bike Night', now() + interval '7 days', 'Detroit, MI', p_visibility => 'public');
+UPDATE event SET area_place_id = (SELECT place_id FROM fn_search_places('Detroit', 'MI') LIMIT 1) WHERE title = 'Detroit Bike Night';
+SELECT pg_temp.expect('new events default their area to the host''s home city',
+    (SELECT p.name FROM event e JOIN place p ON p.place_id = e.area_place_id WHERE e.title = 'Kzoo Spot A'), 'Kalamazoo');
+
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('near home (25 mi) finds the Kalamazoo events, not Detroit',
+    (SELECT string_agg(card ->> 'title', ',' ORDER BY card ->> 'title') FROM fn_events_near_home(25)),
+    'Kzoo Friends Only,Kzoo Spot A,Kzoo Spot B');
+SELECT pg_temp.expect('distance is to the town center, so two different lots read the same',
+    (SELECT count(DISTINCT distance_miles) FROM fn_events_near_home(25) WHERE card ->> 'title' LIKE 'Kzoo Spot%'), 1::bigint);
+SELECT pg_temp.expect('a hidden spot stays hidden in search results',
+    (SELECT card ->> 'place_name' FROM fn_events_near_home(25) WHERE card ->> 'title' = 'Kzoo Spot B'), NULL::text);
+SELECT pg_temp.expect('a revealed spot comes back with coordinates for the Navigate button',
+    (SELECT card ->> 'latitude' FROM fn_events_near_home(25) WHERE card ->> 'title' = 'Kzoo Spot A'), '42.330000');
+SELECT pg_temp.expect('way-out-of-town: search near a chosen city',
+    (SELECT string_agg(card ->> 'title', ',') FROM fn_events_near_place(
+        (SELECT place_id FROM fn_search_places('Detroit', 'MI') LIMIT 1), 25)), 'Detroit Bike Night');
+SELECT pg_temp.expect('device location gives the same answer as the matching home city',
+    (SELECT count(*) FROM fn_events_near(42.2012345, -85.5800987, 25)), (SELECT count(*) FROM fn_events_near_home(25)));
+SELECT pg_temp.expect('range is capped at 500 mi',
+    (SELECT count(*) FROM fn_events_near_home(100000)) = (SELECT count(*) FROM fn_events_near_home(500)), true);
+SELECT pg_temp.as_rider(:C);
+UPDATE rider SET home_place_id = (SELECT place_id FROM fn_search_places('Kalamazoo', 'MI') LIMIT 1) WHERE rider_id = fn_me();
+SELECT pg_temp.expect('access rules still apply: non-friend never sees the friends-only event',
+    (SELECT count(*) FROM fn_events_near_home(25) WHERE card ->> 'title' = 'Kzoo Friends Only'), 0::bigint);
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);
