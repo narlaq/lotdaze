@@ -56,8 +56,12 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
   008 Proper BoltStack (catalog, holders, links, awards, witnesses, propers, challenges, migrations,
-  hash-chained ledger, public verification); 009 proving-ground stats with opt-out.
-  Scenario test: 101 checks. CI + deploy pipeline (token needs Database: Read — see README).
+  hash-chained ledger, public verification); 009 proving-ground stats with opt-out;
+  010/011 near-me search (town-center area points, never the spot; device location rounded, never
+  stored) + US places seed (GeoNames CC BY 4.0 — attribution required in the app).
+  Scenario test: 113 checks. CI + deploy pipeline (token needs Database: Read — see README).
+- Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
+  sticker-bombed garage adopted.
 - Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
   data file; decide which PBS partials show publicly; Supabase Storage buckets for permission docs
   and evidence video; PWA front end.

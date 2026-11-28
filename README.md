@@ -56,8 +56,10 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…07_messaging.sql` | Event/crew/DM chats, message requests, staged deletion, reports, moderator review |
 | `supabase/migrations/…08_proper_boltstack.sql` | Proper BoltStack source of truth (`pbs` schema) + public verification |
 | `supabase/migrations/…09_proving_ground.sql` | Aggregate stats for municipalities/police, opt-out, host track record |
+| `supabase/migrations/…10_geo.sql` | Places, home city, event area point, near-me search (home / chosen city / device) |
+| `supabase/migrations/…11_place_seed.sql` | 17,343 US cities and towns (GeoNames, CC BY 4.0 — attribution required in the app) |
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
-| `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 101 assertions across everything above, incl. must-fail and tamper checks |
+| `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 113 assertions across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy from `main` after tests pass |
@@ -77,6 +79,7 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | PBS staff | `fn_pbs_staff_create_holder`, `fn_pbs_staff_record_witness`, `fn_pbs_rule_challenge`, `fn_pbs_decide_migration`, `fn_pbs_upsert_vibe`, `fn_pbs_upsert_accomplishment`, `fn_pbs_grant_role` |
 | Public (no login) | `fn_pbs_verify_washer`, `fn_pbs_holder_stack`, `fn_pbs_catalog`, `fn_pbs_ledger_head`, `fn_pbs_verify_ledger`, `fn_public_stats` |
 | Stats | `fn_set_my_stats_sharing`, `fn_set_org_stats_sharing`, `fn_track_record` |
+| Near me | `fn_search_places`, `fn_events_near_home`, `fn_events_near_place`, `fn_events_near` (device, rounded); set `rider.home_place_id`, `event.area_place_id` directly |
 
 Call from the client with `supabase.rpc('fn_submit_rsvp', { p_event, p_response: 'going', p_ack_rules: true })`.
 
