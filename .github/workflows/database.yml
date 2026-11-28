@@ -54,30 +54,18 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      # Session pooler host (Supabase -> Connect -> Session pooler). Not a secret. IPv4-friendly,
+      # which GitHub's IPv4-only runners need.
+      SUPABASE_POOLER_HOST: aws-1-us-east-2.pooler.supabase.com
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      # Route A (preferred): SUPABASE_DB_URL secret = the project's *Session pooler* connection
-      # string (Supabase dashboard -> Connect -> Session pooler). IPv4-friendly, no lookup needed.
-      - name: Push migrations (session pooler URL)
-        if: env.SUPABASE_DB_URL != ''
-        run: supabase db push --remote="$SUPABASE_DB_URL" --yes
-
-      # Route B (fallback): link with the access token, which must have Database: Read so the CLI
-      # can fetch the IPv4 pooler address. GitHub runners are IPv4-only.
-      - if: env.SUPABASE_DB_URL == ''
-        run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
-      - name: Check IPv4 pooler address was saved
-        if: env.SUPABASE_DB_URL == ''
+      # Build the session-pooler URL from parts. The password is URL-encoded here, so any
+      # characters are fine, and it is masked in the logs.
+      - name: Push migrations (session pooler)
         run: |
-          test -s supabase/.temp/pooler-url || {
-            echo "::error::supabase link did not save the IPv4 pooler address. Set the SUPABASE_DB_URL secret (Session pooler string) or give the access token Database: Read. See README, Turning on deploys."
-            exit 1
-          }
-      - name: Push migrations (linked project)
-        if: env.SUPABASE_DB_URL == ''
-        # CLI 3.x targets the LOCAL db unless --remote is passed
-        run: supabase db push --remote --yes
+          DB_URL=$(python3 -c 'import os, urllib.parse as u; print("postgresql://postgres.%s:%s@%s:5432/postgres" % (os.environ["SUPABASE_PROJECT_ID"], u.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""), os.environ["SUPABASE_POOLER_HOST"]))')
+          echo "::add-mask::$DB_URL"
+          supabase db push --remote="$DB_URL" --yes

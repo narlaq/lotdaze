@@ -103,12 +103,10 @@ The test job runs on every push and PR right away. The deploy job is skipped unt
 3. In this repo: **Settings → Secrets and variables → Actions**
    - *Secrets*: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`
    - *Variables*: `SUPABASE_PROJECT_ID` = the project ref
-4. **Database connection for deploys** (recommended): in Supabase click **Connect** (top of the
-   project) → **Session pooler** → copy the `postgresql://postgres.<ref>:[YOUR-PASSWORD]@…pooler.supabase.com:5432/postgres`
-   string, put your database password in place of `[YOUR-PASSWORD]`, and save it as the secret
-   `SUPABASE_DB_URL`. GitHub's runners only speak IPv4; this pooler address is IPv4, so the deploy
-   no longer depends on the token's permissions. *If your password has symbols like `@ : / ? #`, either
-   reset it to letters and numbers or URL-encode it — the URL breaks otherwise.*
+4. **Pooler host**: the deploy connects through Supabase's IPv4 *session pooler* (GitHub's runners
+   only speak IPv4). Its host is set as `SUPABASE_POOLER_HOST` in `.github/workflows/database.yml`
+   (Supabase → **Connect** → Session pooler → `host`). The workflow builds the connection string
+   from that, the project ref, and the `SUPABASE_DB_PASSWORD` secret (any characters are fine).
 5. Re-run the **Database** workflow (Actions tab → Run workflow) or push any change under `supabase/`.
 
 ## Sign-in (email: code + link)
