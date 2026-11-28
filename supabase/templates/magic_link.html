@@ -1,0 +1,8 @@
+<!-- LotDaze sign-in email. Paste into Supabase: Authentication -> Emails -> Templates -> Magic Link.
+     Sends BOTH a 6-digit code (best on phones / the installed app) and a link (backup).
+     Subject line to use:  Your LotDaze code: {{ .Token }} -->
+<h2>Your LotDaze sign-in code</h2>
+<p style="font-size:32px;font-weight:bold;letter-spacing:6px;margin:16px 0">{{ .Token }}</p>
+<p>Type this code into LotDaze to sign in. It expires in 1 hour.</p>
+<p>On the device you're reading this on? You can <a href="{{ .ConfirmationURL }}">tap here to sign in</a> instead.</p>
+<p style="color:#666;font-size:12px">Didn't try to sign in? Ignore this email — nobody gets in without the code.</p>

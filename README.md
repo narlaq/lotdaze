@@ -103,7 +103,31 @@ The test job runs on every push and PR right away. The deploy job is skipped unt
 3. In this repo: **Settings → Secrets and variables → Actions**
    - *Secrets*: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`
    - *Variables*: `SUPABASE_PROJECT_ID` = the project ref
-4. Re-run the **Database** workflow (Actions tab → Run workflow) or push any change under `supabase/`.
+4. **Database connection for deploys** (recommended): in Supabase click **Connect** (top of the
+   project) → **Session pooler** → copy the `postgresql://postgres.<ref>:[YOUR-PASSWORD]@…pooler.supabase.com:5432/postgres`
+   string, put your database password in place of `[YOUR-PASSWORD]`, and save it as the secret
+   `SUPABASE_DB_URL`. GitHub's runners only speak IPv4; this pooler address is IPv4, so the deploy
+   no longer depends on the token's permissions. *If your password has symbols like `@ : / ? #`, either
+   reset it to letters and numbers or URL-encode it — the URL breaks otherwise.*
+5. Re-run the **Database** workflow (Actions tab → Run workflow) or push any change under `supabase/`.
+
+## Sign-in (email: code + link)
+
+LotDaze uses Supabase's passwordless email sign-in (`supabase.auth.signInWithOtp({ email })`).
+The email carries **both** a 6-digit code and a link: the code works everywhere (including the
+installed app on a phone, where links tend to open in the wrong browser); the link is a backup.
+
+1. **Resend as the sender** (Supabase's built-in sender allows only a couple of emails an hour):
+   in Resend add and verify a sending domain (e.g. `auth.yourdomain`), create an API key, then in
+   Supabase → **Authentication → Emails → SMTP Settings**: host `smtp.resend.com`, port `465`,
+   username `resend`, password = the Resend API key, sender e.g. `no-reply@auth.yourdomain`.
+2. **Raise the email limit**: Authentication → Rate Limits → emails per hour (30 is the default with
+   custom SMTP; raise it before a big event).
+3. **Template**: Authentication → Emails → Templates → **Magic Link** → paste
+   `supabase/templates/magic_link.html`; subject `Your LotDaze code: {{ .Token }}`.
+4. In the app, after the rider types the code:
+   `supabase.auth.verifyOtp({ email, token: code, type: 'email' })`. Then call
+   `fn_create_profile` the first time (18+ and terms checkboxes).
 
 ## Next up
 
