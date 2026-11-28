@@ -1,9 +1,11 @@
 # LotDaze — Front-End Design
 
-Working identity: **"asphalt and paint."** Same bones as Rec'd It (hairlines over shadows, system
-type, uppercase micro-labels, 12px cards, one-tap RSVP, bottom tabs) retuned to a parking lot:
-asphalt neutrals, line-paint yellow, and street-sign semantics. A nod, not a costume — no fake
-road textures, no cones, no skid marks.
+Working identity: **"asphalt and paint" — with a spray can.** Same bones as Rec'd It (hairlines,
+12px cards, one-tap RSVP, bottom tabs) retuned to a parking lot: asphalt neutrals, line-paint
+yellow, street-sign semantics, then roughed up with graffiti — tagged titles, slapped stickers,
+spray underlines with drips, tape, concrete grain. **Rule: the street lives in the chrome
+(titles, labels, badges, accents); everything you have to *read* — times, places, messages,
+buttons' meaning — stays in plain system type.** Relaxed, not illegible.
 
 Mockups (light row + dark row, clickable): **LotDaze — UI Mockups** design canvas
 (https://claude.ai/artifact/5VY7UsQSmjtRmmFekbVuJj). Source of truth for tokens is this file.
@@ -28,15 +30,26 @@ Mockups (light row + dark row, clickable): **LotDaze — UI Mockups** design can
 RSVP = traffic semantics: **Going** go-green ✓ · **Maybe** paint-yellow – · **Out** stop-red ✕
 (color *and* glyph, never color alone).
 
-**Type:** system-ui stack, zero font payload (no Google Fonts). Weights do the hierarchy:
-26/22/17/14/13. Micro-labels 11px/800, +0.12em, uppercase — reads like stencilled lot paint.
-Times use `tabular-nums`.
+**Type (three voices):**
+- **Tag** — *Sedgwick Ave Display* (SIL OFL 1.1): screen titles, the wordmark, rider handles on
+  profiles. 34–64px, weight 400, rotated −1.5° to −4°. Never for body copy, times or places.
+- **Marker** — *Permanent Marker* (Apache-2.0): section labels ("Who's going", "Garage"), the date
+  headers, the primary button label. 15–26px.
+- **Body** — system-ui stack: everything else. 17/14/13; times `tabular-nums`.
+- Fonts are self-hosted from `public/fonts/*.woff2` (pulled from the open-source Fontsource npm
+  packages) — no Google Fonts requests.
 
 **Signature details (only these):**
-- **Dashed lane line** — short yellow dashes under the screen title / wordmark.
-- **Sign plates** for event types — small rounded rect with an inner border:
-  Lot day = paint plate · Ride out = go-green plate · Wrench/other = ink plate.
-- **Dashed border = locked/pending** (hidden spot, spot drop not revealed yet).
+- **Spray underline** — a paint-yellow stroke with a soft overspray halo and one or two drips,
+  under screen titles and the wordmark (inline SVG).
+- **Stickers** — event-type plates and small tags (HOST, 18+) are "slapped on": surface-colored
+  outline, small drop shadow, rotated 2–6°, alternating direction. Inner border kept so they still
+  read as street-sign plates (Lot day = paint · Ride out = go-green · Wrench/other = ink).
+- **Tape + dashed border = locked/pending** (hidden spot, spot drop not revealed yet).
+- **Concrete grain** — two offset speckle layers at 5–8% on the page background (`--grain`).
+- Paint ring on the profile avatar.
+Tokens added: `--grain` (`rgba(27,28,30,.075)` / `rgba(255,255,255,.055)`) and `--tape`
+(`rgba(242,194,48,.62)` / `rgba(245,200,66,.42)`).
 
 ## Theme switching
 - Light / Dark / **System** (default: follow the phone) in Me → Appearance.
