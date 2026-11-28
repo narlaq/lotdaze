@@ -1,0 +1,275 @@
+// Every database call the app makes lives in this file. Reads are views (vw_*) or tables guarded by
+// RLS; writes are the fn_* workflow functions from supabase/migrations. If you know the SQL, you can
+// read this file top to bottom and see exactly what the app asks Postgres for.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase, type EventCard, type RsvpResponse, type Tables } from './supabase'
+
+/** Throw database errors so React Query (and our screens) can show them. */
+function ok<T>(r: { data: T; error: unknown }): NonNullable<T> {
+  if (r.error) throw r.error
+  return r.data as NonNullable<T>
+}
+/** Same, for single-row reads where "no row" (null) is a normal answer. */
+function maybe<T>(r: { data: T; error: unknown }): T {
+  if (r.error) throw r.error
+  return r.data
+}
+
+// =============================================================================
+// Me
+// =============================================================================
+export type Me = Tables<'rider'> & { home?: Tables<'place'> | null }
+
+export async function fetchMe(): Promise<Me | null> {
+  const { data: u } = await supabase.auth.getUser()
+  if (!u.user) return null
+  const rider = maybe(await supabase.from('rider').select('*').eq('auth_subject', u.user.id).maybeSingle())
+  if (!rider) return null
+  const home = rider.home_place_id
+    ? maybe(await supabase.from('place').select('*').eq('place_id', rider.home_place_id).maybeSingle())
+    : null
+  return { ...rider, home }
+}
+
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: fetchMe })
+
+export function useCreateProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { handle: string; displayName?: string; homePlaceId: number; homeLabel: string }) => {
+      ok(await supabase.rpc('fn_create_profile', {
+        p_handle: v.handle, p_attest_18: true, p_accept_terms: true,
+        p_display_name: v.displayName || undefined, p_home_area: v.homeLabel
+      }))
+      const { data: u } = await supabase.auth.getUser()
+      ok(await supabase.from('rider').update({ home_place_id: v.homePlaceId }).eq('auth_subject', u.user!.id))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] })
+  })
+}
+
+export function useUpdateMe() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (patch: { home_place_id?: number; home_area?: string; share_stats?: boolean; bio?: string }) => {
+      const { data: u } = await supabase.auth.getUser()
+      ok(await supabase.from('rider').update(patch).eq('auth_subject', u.user!.id))
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+// =============================================================================
+// Places (city picker)
+// =============================================================================
+export type Place = { place_id: number; name: string; state: string; label: string }
+
+export function usePlaceSearch(q: string) {
+  return useQuery({
+    queryKey: ['places', q],
+    enabled: q.trim().length >= 2,
+    queryFn: async () => ok(await supabase.rpc('fn_search_places', { p_query: q, p_limit: 8 })) as Place[]
+  })
+}
+
+// =============================================================================
+// Events near …  (see 010_geo.sql: distances go to the town, never the spot)
+// =============================================================================
+export type NearOrigin =
+  | { kind: 'home' }
+  | { kind: 'place'; placeId: number; label: string }
+  | { kind: 'device'; lat: number; lng: number }        // already rounded; never stored
+
+export type NearEvent = { event_id: string; distance_miles: number; area_label: string; card: EventCard }
+
+export function useEventsNear(origin: NearOrigin | null, miles: number) {
+  return useQuery({
+    queryKey: ['near', origin, miles],
+    enabled: !!origin,
+    queryFn: async (): Promise<NearEvent[]> => {
+      const r =
+        origin!.kind === 'home' ? await supabase.rpc('fn_events_near_home', { p_miles: miles })
+        : origin!.kind === 'place' ? await supabase.rpc('fn_events_near_place', { p_place_id: origin!.placeId, p_miles: miles })
+        : await supabase.rpc('fn_events_near', { p_lat: origin!.lat, p_lng: origin!.lng, p_miles: miles })
+      return (ok(r) as unknown as NearEvent[])
+    }
+  })
+}
+
+/** Badges for a set of events in one call (permission / officials / house rules). */
+export function useDecorum(ids: string[]) {
+  return useQuery({
+    queryKey: ['decorum', ids],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const rows = ok(await supabase.from('vw_event_decorum').select('*').in('event_id', ids))
+      return new Map(rows.map((r) => [r.event_id!, r]))
+    }
+  })
+}
+
+// =============================================================================
+// One event
+// =============================================================================
+export function useEvent(id: string) {
+  return useQuery({
+    queryKey: ['event', id],
+    queryFn: async () => {
+      const card = maybe(await supabase.from('vw_event_card').select('*').eq('event_id', id).maybeSingle())
+      if (!card) return null
+      const decorum = maybe(await supabase.from('vw_event_decorum').select('*').eq('event_id', id).maybeSingle())
+      const extra = maybe(await supabase.from('event').select('location_requires_rsvp, house_rules').eq('event_id', id).maybeSingle())
+      return { card, decorum, requiresRsvp: !!extra?.location_requires_rsvp }
+    }
+  })
+}
+
+export function useAttendees(id: string) {
+  return useQuery({
+    queryKey: ['attendees', id],
+    queryFn: async () => ok(await supabase.from('vw_event_attendees').select('*').eq('event_id', id).order('responded_at'))
+  })
+}
+
+export function useRsvp() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; response: RsvpResponse; ackRules?: boolean }) =>
+      ok(await supabase.rpc('fn_submit_rsvp', { p_event: v.eventId, p_response: v.response, p_ack_rules: !!v.ackRules })),
+    onSuccess: () => qc.invalidateQueries()   // tallies, my RSVP, chat membership, spot visibility
+  })
+}
+
+export type NewEvent = {
+  type: string; title: string; startsAt: string; endsAt?: string; areaLabel: string; areaPlaceId?: number
+  visibility: 'public' | 'friends' | 'org' | 'invite_only'; hostOrgId?: string
+  description?: string; houseRules?: string; revealAt?: string; requiresRsvp?: boolean; capacity?: number
+  placeName?: string; address?: string; lat?: number; lng?: number; meetNotes?: string
+}
+
+export function useCreateEvent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: NewEvent) => {
+      const e = ok(await supabase.rpc('fn_create_event', {
+        p_event_type_code: v.type, p_title: v.title, p_starts_at: v.startsAt, p_general_area: v.areaLabel,
+        p_visibility: v.visibility, p_host_org_id: v.hostOrgId, p_ends_at: v.endsAt || undefined,
+        p_description: v.description || undefined, p_house_rules: v.houseRules || undefined,
+        p_location_reveal_at: v.revealAt || undefined, p_location_requires_rsvp: !!v.requiresRsvp,
+        p_capacity: v.capacity || undefined, p_place_name: v.placeName || undefined, p_address: v.address || undefined,
+        p_latitude: v.lat, p_longitude: v.lng, p_meet_notes: v.meetNotes || undefined
+      }))
+      if (v.areaPlaceId) ok(await supabase.from('event').update({ area_place_id: v.areaPlaceId }).eq('event_id', e.event_id))
+      return e
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+export function useEventTypes() {
+  return useQuery({
+    queryKey: ['event_types'],
+    staleTime: Infinity,
+    queryFn: async () => ok(await supabase.from('event_type').select('*').order('sort_order'))
+  })
+}
+
+// =============================================================================
+// Messaging
+// =============================================================================
+export const useConversations = () =>
+  useQuery({
+    queryKey: ['conversations'],
+    queryFn: async () => ok(await supabase.from('vw_my_conversations').select('*').order('last_message_at', { ascending: false, nullsFirst: false }))
+  })
+
+export function useEventConversationId(eventId: string) {
+  return useQuery({
+    queryKey: ['event-conv', eventId],
+    queryFn: async () => maybe(await supabase.from('conversation').select('conversation_id').eq('event_id', eventId).maybeSingle())?.conversation_id ?? null
+  })
+}
+
+export type ThreadMessage = Tables<'message'> & { handle: string | null }
+
+export function useThread(conversationId: string | undefined) {
+  return useQuery({
+    queryKey: ['thread', conversationId],
+    enabled: !!conversationId,
+    queryFn: async () => {
+      const conv = maybe(await supabase.from('vw_my_conversations').select('*').eq('conversation_id', conversationId!).maybeSingle())
+      const msgs = ok(await supabase.from('message').select('*').eq('conversation_id', conversationId!).order('created_at').limit(300))
+      const ids = [...new Set(msgs.map((m) => m.sender_id).filter(Boolean))] as string[]
+      const riders = ids.length ? ok(await supabase.from('rider').select('rider_id, handle').in('rider_id', ids)) : []
+      const handle = new Map(riders.map((r) => [r.rider_id, r.handle as string]))
+      return { conv, messages: msgs.map((m) => ({ ...m, handle: m.sender_id ? handle.get(m.sender_id) ?? null : null })) as ThreadMessage[] }
+    }
+  })
+}
+
+export function useSendMessage(conversationId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { body: string; kind?: 'text' | 'location' }) =>
+      ok(await supabase.rpc('fn_send_message', { p_conv: conversationId, p_body: v.body, p_kind: v.kind ?? 'text' })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['thread', conversationId] })
+      qc.invalidateQueries({ queryKey: ['conversations'] })
+    }
+  })
+}
+
+export async function markRead(conversationId: string) {
+  await supabase.rpc('fn_mark_read', { p_conv: conversationId })
+}
+
+export async function reportMessage(messageId: string, reason: string) {
+  ok(await supabase.rpc('fn_report', { p_target_kind: 'message', p_target_id: messageId, p_reason: reason }))
+}
+
+export async function deleteMessage(messageId: string) {
+  ok(await supabase.rpc('fn_delete_message', { p_message: messageId }))
+}
+
+export const useFriends = () =>
+  useQuery({
+    queryKey: ['friends'],
+    queryFn: async () => ok(await supabase.from('vw_my_connections').select('*').eq('status', 'accepted'))
+  })
+
+// =============================================================================
+// Crews
+// =============================================================================
+export const useMyOrgs = () =>
+  useQuery({ queryKey: ['orgs'], queryFn: async () => ok(await supabase.from('vw_my_orgs').select('*').order('name')) })
+
+export function useCreateOrg() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { name: string; slug: string; type: string; joinPolicy: 'open' | 'request' | 'invite_only'; homeArea?: string }) =>
+      ok(await supabase.rpc('fn_create_org', { p_name: v.name, p_slug: v.slug, p_org_type: v.type, p_join_policy: v.joinPolicy, p_home_area: v.homeArea })),
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+// =============================================================================
+// Garage + Proper BoltStack
+// =============================================================================
+export const useMyBikes = (riderId?: string) =>
+  useQuery({
+    queryKey: ['bikes', riderId],
+    enabled: !!riderId,
+    queryFn: async () => ok(await supabase.from('bike').select('*').eq('rider_id', riderId!).order('is_primary', { ascending: false }))
+  })
+
+export function useAddBike() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { riderId: string; make: string; model: string; year?: number; nickname?: string }) =>
+      ok(await supabase.from('bike').insert({ rider_id: v.riderId, make: v.make, model: v.model, model_year: v.year, nickname: v.nickname })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['bikes'] })
+  })
+}
+
+export const useMyAwards = () =>
+  useQuery({ queryKey: ['pbs-awards'], queryFn: async () => ok(await supabase.rpc('fn_pbs_my_awards')) })

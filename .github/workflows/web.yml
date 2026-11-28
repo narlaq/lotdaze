@@ -1,0 +1,32 @@
+name: Web app
+
+# Typecheck, unit tests and a production build of apps/web on every change.
+# Hosting (Cloudflare Pages) builds and publishes on its own from main — see README.
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['apps/web/**', '.github/workflows/web.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      # Placeholders: the build only needs them to exist. Real values live in Cloudflare Pages.
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: build-check-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm test
+      - run: npx vite build
