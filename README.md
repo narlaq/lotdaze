@@ -58,6 +58,7 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…09_proving_ground.sql` | Aggregate stats for municipalities/police, opt-out, host track record |
 | `supabase/migrations/…10_geo.sql` | Places, home city, event area point, near-me search (home / chosen city / device) |
 | `supabase/migrations/…11_place_seed.sql` | 17,343 US cities and towns (GeoNames, CC BY 4.0 — attribution required in the app) |
+| `apps/web/` | The web app (PWA) — see `apps/web/README.md` |
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
 | `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 113 assertions across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
@@ -112,6 +113,24 @@ The test job runs on every push and PR right away. The deploy job is skipped unt
    from that, the project ref, and the `SUPABASE_DB_PASSWORD` secret (any characters are fine).
 5. Re-run the **Database** workflow (Actions tab → Run workflow) or push any change under `supabase/`.
 
+## Web app hosting (Cloudflare Pages — free, already where recd-it.app's DNS lives)
+
+1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → pick `narlaq/lotdaze`.
+2. Build settings: Framework preset **None** (or Vite) · Root directory **`apps/web`** ·
+   Build command **`npm run build`** · Output directory **`dist`**.
+3. Environment variables (Production *and* Preview): `VITE_SUPABASE_URL` =
+   `https://patqhjoxxicpmohrepfu.supabase.co`, `VITE_SUPABASE_ANON_KEY` = the **anon public** key
+   (Supabase → Project Settings → API). Both are safe in a browser app; RLS does the protecting.
+   Never put the `service_role` key anywhere in the web app.
+4. After the first deploy: the project's **Custom domains** → add `lotdaze.recd-it.app`
+   (Cloudflare adds the DNS record itself). Single-page routing works out of the box.
+5. Supabase → **Authentication → URL Configuration**: Site URL `https://lotdaze.recd-it.app`;
+   Redirect URLs add `https://lotdaze.recd-it.app/**`, `http://localhost:5173/**` and
+   `https://*.lotdaze.pages.dev/**` (preview builds).
+
+Every push to `main` then rebuilds the site; pull requests get their own preview URL.
+GitHub Actions (`web.yml`) separately typechecks, tests and builds every change.
+
 ## Sign-in (email: code + link)
 
 LotDaze uses Supabase's passwordless email sign-in (`supabase.auth.signInWithOtp({ email })`).
@@ -146,4 +165,3 @@ installed app on a phone, where links tend to open in the wrong browser); the li
 - Import the real Proper BoltStack catalog from the PBS site's data file
 - Notification triggers for events (invite received, location revealed, event changed) — table exists
 - Storage buckets + rules for permission documents and evidence video
-- Front end: PWA first, same plan as Rec'd It

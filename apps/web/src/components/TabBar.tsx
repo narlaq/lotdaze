@@ -1,0 +1,22 @@
+import { NavLink } from 'react-router-dom'
+import { useConversations } from '../lib/api'
+import { ChatIcon, CrewIcon, HomeIcon, MeIcon } from './Icons'
+
+export function TabBar() {
+  const { data: convs } = useConversations()
+  const unread = (convs ?? []).reduce((n, c) => n + (c.muted ? 0 : Number(c.unread_count ?? 0)), 0)
+  const cls = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '')
+  return (
+    <div className="tabbar">
+      <nav aria-label="Main">
+        <NavLink to="/" end className={cls}><HomeIcon />Home</NavLink>
+        <NavLink to="/crews" className={cls}><CrewIcon />Crews</NavLink>
+        <NavLink to="/messages" className={cls}>
+          <ChatIcon />Messages
+          {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
+        </NavLink>
+        <NavLink to="/me" className={cls}><MeIcon />Me</NavLink>
+      </nav>
+    </div>
+  )
+}

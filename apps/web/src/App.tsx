@@ -1,0 +1,76 @@
+// Routes + the sign-in gate: no session -> sign in; session but no profile -> welcome; else the app.
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import type { Session } from '@supabase/supabase-js'
+import { TabBar } from './components/TabBar'
+import { useMe } from './lib/api'
+import { supabase } from './lib/supabase'
+import { About } from './pages/About'
+import { Crews } from './pages/Crews'
+import { EventPage } from './pages/EventPage'
+import { Home } from './pages/Home'
+import { Host } from './pages/Host'
+import { Me } from './pages/Me'
+import { Messages } from './pages/Messages'
+import { Near } from './pages/Near'
+import { SignIn } from './pages/SignIn'
+import { EventThread, ThreadRoute } from './pages/Thread'
+import { Welcome } from './pages/Welcome'
+
+function useSession() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const qc = useQueryClient()
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => { setSession(s); qc.invalidateQueries() })
+    return () => data.subscription.unsubscribe()
+  }, [qc])
+  return session
+}
+
+function Shell() {
+  const loc = useLocation()
+  const showTabs = ['/', '/crews', '/messages', '/me'].includes(loc.pathname)
+  return (
+    <div className="app">
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/near" element={<Near />} />
+        <Route path="/host" element={<Host />} />
+        <Route path="/e/:id" element={<EventPage />} />
+        <Route path="/e/:id/chat" element={<EventThread />} />
+        <Route path="/messages" element={<Messages />} />
+        <Route path="/messages/:id" element={<ThreadRoute />} />
+        <Route path="/crews" element={<Crews />} />
+        <Route path="/me" element={<Me />} />
+        <Route path="/about" element={<About />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      {showTabs && <TabBar />}
+    </div>
+  )
+}
+
+function Gate() {
+  const session = useSession()
+  const me = useMe()
+  if (session === undefined || (session && me.isLoading)) return <div className="app"><p className="page muted">Loading…</p></div>
+  if (!session) return (
+    <Routes>
+      <Route path="/about" element={<div className="app"><About /></div>} />
+      <Route path="*" element={<SignIn />} />
+    </Routes>
+  )
+  if (!me.data) return (
+    <Routes>
+      <Route path="/about" element={<div className="app"><About /></div>} />
+      <Route path="*" element={<Welcome />} />
+    </Routes>
+  )
+  return <Shell />
+}
+
+export function App() {
+  return <BrowserRouter><Gate /></BrowserRouter>
+}

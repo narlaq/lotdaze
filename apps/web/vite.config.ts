@@ -1,0 +1,37 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+import pkg from './package.json' with { type: 'json' }
+
+// Installable app (PWA): add to home screen on iPhone/Android, opens full-screen like a native app.
+export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['fonts/*.woff2', 'icon.svg', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'LotDaze',
+        short_name: 'LotDaze',
+        description: 'Lot days, ride outs and wrench nights with your people. Done right.',
+        theme_color: '#121314',
+        background_color: '#121314',
+        display: 'standalone',
+        start_url: '/',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ]
+      },
+      workbox: {
+        // Never cache API calls: messages and locations must always come fresh from the server.
+        navigateFallbackDenylist: [/^\/auth\//],
+        runtimeCaching: []
+      }
+    })
+  ],
+  test: { environment: 'node', include: ['src/**/*.test.ts'] }
+})
