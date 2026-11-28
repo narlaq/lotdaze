@@ -115,10 +115,21 @@ LotDaze uses Supabase's passwordless email sign-in (`supabase.auth.signInWithOtp
 The email carries **both** a 6-digit code and a link: the code works everywhere (including the
 installed app on a phone, where links tend to open in the wrong browser); the link is a backup.
 
-1. **Resend as the sender** (Supabase's built-in sender allows only a couple of emails an hour):
-   in Resend add and verify a sending domain (e.g. `auth.yourdomain`), create an API key, then in
-   Supabase → **Authentication → Emails → SMTP Settings**: host `smtp.resend.com`, port `465`,
-   username `resend`, password = the Resend API key, sender e.g. `no-reply@auth.yourdomain`.
+1. **Resend as the sender.** LotDaze borrows Rec'd It's domain (`recd-it.app`, DNS on Cloudflare)
+   until it has its own name — subdomains are free:
+   - **App address (later):** `lotdaze.recd-it.app`, a Cloudflare DNS record pointing at wherever the
+     front end is hosted. `.app` domains are HTTPS-only in every browser, so the host must serve HTTPS
+     (Cloudflare and the usual hosts do this automatically).
+   - **Email:** in Resend → **Domains → Add domain** → `lotdaze.recd-it.app` (its own entry, so
+     LotDaze's email reputation stays separate from Rec'd It's). Let Resend add the DNS records via its
+     Cloudflare connection (or copy them into Cloudflare by hand), wait for **Verified**.
+   - Resend → **API Keys** → create one, *Sending access*, limited to `lotdaze.recd-it.app`.
+   - Supabase → **Authentication → Emails → SMTP Settings**: host `smtp.resend.com`, port `465`,
+     username `resend`, password = that API key, sender `no-reply@lotdaze.recd-it.app`, sender name `LotDaze`.
+   - Also set Supabase → **Authentication → URL Configuration → Site URL** to `https://lotdaze.recd-it.app`
+     once the front end exists (the link in the email points there).
+   - When LotDaze gets its real name and domain: verify the new domain in Resend, change the sender
+     and Site URL in Supabase. Nothing in the database changes.
 2. **Raise the email limit**: Authentication → Rate Limits → emails per hour (30 is the default with
    custom SMTP; raise it before a big event).
 3. **Template**: Authentication → Emails → Templates → **Magic Link** → paste
