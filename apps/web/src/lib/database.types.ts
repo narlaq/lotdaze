@@ -296,6 +296,12 @@ isOneToOne: true
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
     },{
+      foreignKeyName: "conversation_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: true
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
       foreignKeyName: "conversation_requested_by_fkey"
       columns: ["requested_by"]
 isOneToOne: false
@@ -430,6 +436,12 @@ isOneToOne: false
       columns: ["host_org_id"]
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "event_host_org_id_fkey"
+      columns: ["host_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
       referencedColumns: ["org_id"]
     },{
       foreignKeyName: "event_host_rider_id_fkey"
@@ -706,6 +718,12 @@ isOneToOne: false
       columns: ["invited_org_id"]
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "event_invite_invited_org_id_fkey"
+      columns: ["invited_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
       referencedColumns: ["org_id"]
     },{
       foreignKeyName: "event_invite_invited_rider_id_fkey"
@@ -1381,6 +1399,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_parent_org_id_fkey"
+      columns: ["parent_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
     }
                   ]
                 },"org_member": {
@@ -1430,6 +1454,12 @@ isOneToOne: false
       columns: ["org_id"]
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_member_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
       referencedColumns: ["org_id"]
     },{
       foreignKeyName: "org_member_rider_id_fkey"
@@ -1774,6 +1804,12 @@ isOneToOne: false
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
     },{
+      foreignKeyName: "spot_owner_org_id_fkey"
+      columns: ["owner_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
       foreignKeyName: "spot_owner_rider_id_fkey"
       columns: ["owner_rider_id"]
 isOneToOne: false
@@ -1939,6 +1975,12 @@ isOneToOne: false
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
     },{
+      foreignKeyName: "event_host_org_id_fkey"
+      columns: ["host_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
       foreignKeyName: "event_host_rider_id_fkey"
       columns: ["host_rider_id"]
 isOneToOne: false
@@ -2074,6 +2116,12 @@ isOneToOne: true
 isOneToOne: true
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "conversation_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: true
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
     }
                   ]
                 },"vw_my_hosted_events": {
@@ -2093,6 +2141,12 @@ isOneToOne: false
       columns: ["host_org_id"]
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "event_host_org_id_fkey"
+      columns: ["host_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
       referencedColumns: ["org_id"]
     },{
       foreignKeyName: "event_host_rider_id_fkey"
@@ -2138,6 +2192,94 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_parent_org_id_fkey"
+      columns: ["parent_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    }
+                  ]
+                },"vw_org_card": {
+                  Row: {
+                    "avatar_url": string | null,"bio": string | null,"created_at": string,"home_area": string | null,"i_am_admin": boolean | null,"instagram": string | null,"is_listed": boolean,"join_policy": Database["public"]['Enums']["join_policy"],"member_count": number | null,"my_role": Database["public"]['Enums']["org_role"] | null,"my_status": Database["public"]['Enums']["member_status"] | null,"name": string,"org_id": string,"org_type": string,"parent_org_id": string | null,"roster_public": boolean,"slug": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string | null,"home_area"?: string | null,"i_am_admin"?: never,"instagram"?: string | null,"is_listed"?: boolean | null,"join_policy"?: Database["public"]['Enums']["join_policy"] | null,"member_count"?: never,"my_role"?: never,"my_status"?: never,"name"?: string | null,"org_id"?: string | null,"org_type"?: string | null,"parent_org_id"?: string | null,"roster_public"?: boolean | null,"slug"?: string | null
+                         }
+                        Update: {
+                           "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string | null,"home_area"?: string | null,"i_am_admin"?: never,"instagram"?: string | null,"is_listed"?: boolean | null,"join_policy"?: Database["public"]['Enums']["join_policy"] | null,"member_count"?: never,"my_role"?: never,"my_status"?: never,"name"?: string | null,"org_id"?: string | null,"org_type"?: string | null,"parent_org_id"?: string | null,"roster_public"?: boolean | null,"slug"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "org_parent_org_id_fkey"
+      columns: ["parent_org_id"]
+isOneToOne: false
+      referencedRelation: "org"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_parent_org_id_fkey"
+      columns: ["parent_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_parent_org_id_fkey"
+      columns: ["parent_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    }
+                  ]
+                },"vw_org_roster": {
+                  Row: {
+                    "avatar_url": string | null,"handle": string,"joined_at": string | null,"org_id": string,"rider_id": string,"role": Database["public"]['Enums']["org_role"],"status": Database["public"]['Enums']["member_status"],"title": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "org_member_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "org"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_member_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_member_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "org_member_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "org_member_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "org_member_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "org_member_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
     }
                   ]
                 },"vw_rider_profile": {
@@ -2173,6 +2315,12 @@ isOneToOne: false
       columns: ["host_org_id"]
 isOneToOne: false
       referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "event_host_org_id_fkey"
+      columns: ["host_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
       referencedColumns: ["org_id"]
     },{
       foreignKeyName: "event_host_rider_id_fkey"
@@ -2236,6 +2384,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_close_org":
+{ Args: { "p_org": string }; Returns: undefined
+                           },
 "fn_create_event":
 { Args: { "p_address"?: string,"p_capacity"?: number,"p_description"?: string,"p_ends_at"?: string,"p_event_type_code": string,"p_general_area": string,"p_host_org_id"?: string,"p_house_rules"?: string,"p_latitude"?: number,"p_location_requires_rsvp"?: boolean,"p_location_reveal_at"?: string,"p_longitude"?: number,"p_meet_notes"?: string,"p_place_name"?: string,"p_publish"?: boolean,"p_route_url"?: string,"p_rsvp_closes_at"?: string,"p_spot_id"?: string,"p_starts_at": string,"p_title": string,"p_visibility"?: Database["public"]['Enums']["event_visibility"] }; Returns: {
               "area_place_id": number | null,
@@ -2434,6 +2585,9 @@ isOneToOne: false
 "fn_pbs_answer_migration":
 { Args: { "p_confirm": boolean,"p_migration": string }; Returns: undefined
                            },
+"fn_pbs_cancel_migration":
+{ Args: { "p_migration": string }; Returns: undefined
+                           },
 "fn_pbs_catalog":
 { Args: Record<PropertyKey, never>; Returns: {
               "available_from": string,"available_until": string,"code": string,"description": string,"evidence_guidance": string,"kind": string,"name": string,"season_label": string,"vibe": string,"vibe_code": string
@@ -2469,10 +2623,16 @@ isOneToOne: false
 "fn_pbs_log_award":
 { Args: { "p_accomplishment_code": string,"p_area"?: string,"p_event_id"?: string,"p_evidence_kind"?: string,"p_evidence_url"?: string,"p_for_holder_code"?: string,"p_note"?: string,"p_performed_at": string }; Returns: string
                            },
+"fn_pbs_me":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "fn_pbs_my_awards":
 { Args: Record<PropertyKey, never>; Returns: {
               "accomplishment": string,"accomplishment_code": string,"award_id": string,"performed_at": string,"serial": string,"stage": string,"vibe": string,"witness_count": number,"witnesses_required": number
             }[]
+                           },
+"fn_pbs_rename_my_holder":
+{ Args: { "p_display_name": string }; Returns: undefined
                            },
 "fn_pbs_request_migration":
 { Args: { "p_holder_code": string,"p_method": string,"p_witness_code"?: string,"p_witness_statement"?: string }; Returns: string

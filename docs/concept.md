@@ -80,6 +80,12 @@ exist on their own; they can be linked, and either can exist without the other.
   after a waiting period with a witness statement. Both sides notified; old link archived.
 - **Holders without an account** are created on the spot at lot days by staff and get a claim code
   to link later.
+- **There is no separate PBS login.** A holder is a profile; the LotDaze account linked to it is
+  the key. In the app (Me → Proper BoltStack): *Start my stack*, *I got a card at a lot day*
+  (holder code + one-time claim code), or *My stack is on another account* (old account confirms,
+  or admin review with a vouching holder after the waiting period). Anyone, signed in or not, can
+  view a holder's stamped propers at `/pbs/<code>`. If the Proper BoltStack website ever needs its
+  own sign-in, it can use the same Supabase login (email code) rather than a second account system.
 
 ## Tunable rules — where they live
 

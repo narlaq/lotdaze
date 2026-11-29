@@ -79,7 +79,7 @@ export function RiderProfile() {
             <section className="stack" aria-label="Crews">
               <h2 className="label">Rides with</h2>
               <div className="badges">
-                {(r.crews ?? []).map((c) => <span key={c.org_id} className="badge">{c.name}{c.role !== 'member' ? ` · ${c.role}` : ''}</span>)}
+                {(r.crews ?? []).map((c) => <Link key={c.org_id} to={`/c/${c.slug}`} className="badge" style={{ textDecoration: 'none' }}>{c.name}{c.role !== 'member' ? ` · ${c.role}` : ''}</Link>)}
               </div>
             </section>
           )}

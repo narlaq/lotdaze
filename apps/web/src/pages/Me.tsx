@@ -100,10 +100,12 @@ export function Me() {
         onChange={(e) => { const f = e.target.files?.[0]; if (f && photoFor) setBikePhoto.mutate({ ...photoFor, file: f }); e.target.value = '' }} />
       {setBikePhoto.error && <p className="error" role="alert">{errText(setBikePhoto.error)}</p>}
 
-      <section className="card stack" aria-label="Proper BoltStack" style={{ gap: 4 }}>
-        <h2 className="label" style={{ margin: 0 }}>Proper BoltStack</h2>
-        <span><b>{propers} {propers === 1 ? 'proper' : 'propers'}</b>{pending > 0 && <span className="muted"> · {pending} waiting on witnesses or a stamp</span>}</span>
-      </section>
+      <Link to="/me/boltstack" className="card row" style={{ textDecoration: 'none' }} aria-label="Proper BoltStack">
+        <div className="grow"><h2 className="label" style={{ margin: 0 }}>Proper BoltStack</h2>
+          <span><b>{propers} {propers === 1 ? 'proper' : 'propers'}</b>{pending > 0 && <span className="muted"> · {pending} waiting on witnesses or a stamp</span>}</span>
+          <div className="small muted">Link your stack, check your code, verify</div></div>
+        <span aria-hidden>›</span>
+      </Link>
 
       <section aria-label="Appearance">
         <h2 className="label" style={{ marginBottom: 8 }}>Appearance</h2>
