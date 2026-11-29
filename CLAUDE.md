@@ -24,6 +24,13 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
 - RLS on every table, policies `TO authenticated` only. Policy helpers are SECURITY DEFINER to avoid
   policy recursion (org ↔ org_member recursed once — use `fn_member_status` / `fn_org_is_listed`).
 - Views use `security_invoker = true` so the caller's RLS applies.
+- **Explicit grants, every time.** This Supabase project (created after 2026-05-30) does NOT
+  auto-grant anon/authenticated on new tables/views/functions in `public`. Every new object the app
+  uses needs its GRANT in the same migration (pattern: `012_api_grants.sql`). CI mirrors these strict
+  defaults (`ci_bootstrap.sql`), so a missing grant fails the scenario test. Never grant tables to anon.
+- Known follow-up: RLS helper functions (fn_are_friends, fn_org_role, …) need EXECUTE for
+  `authenticated` because policies call them, which also makes them callable as RPCs. Moving them to
+  a non-exposed schema would close that.
 
 ## Privacy is a core feature, not a nice-to-have
 Street stunting is illegal in most places; broadcasting meet locations draws attention.
@@ -59,7 +66,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   hash-chained ledger, public verification); 009 proving-ground stats with opt-out;
   010/011 near-me search (town-center area points, never the spot; device location rounded, never
   stored) + US places seed (GeoNames CC BY 4.0 — attribution required in the app).
-  Scenario test: 113 checks. CI + deploy pipeline (token needs Database: Read — see README).
+  Scenario test: 120 checks. 012 adds explicit API grants. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
   sticker-bombed garage adopted.
 - Web app (alpha): `apps/web` — React 19 + TS + Vite + TanStack Query + supabase-js, PWA. Screens:

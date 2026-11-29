@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { TabBar } from './components/TabBar'
 import { useMe } from './lib/api'
+import { errText } from './lib/format'
 import { supabase } from './lib/supabase'
 import { About } from './pages/About'
 import { Crews } from './pages/Crews'
@@ -61,6 +62,16 @@ function Gate() {
       <Route path="/about" element={<div className="app"><About /></div>} />
       <Route path="*" element={<SignIn />} />
     </Routes>
+  )
+  if (me.error) return (
+    <div className="app"><main className="page no-tabs">
+      <h1 className="tag lg">Hold up</h1>
+      <p className="error" role="alert">Couldn't load your profile: {errText(me.error)}</p>
+      <div className="row">
+        <button className="btn paint grow" onClick={() => me.refetch()}>Try again</button>
+        <button className="btn grow" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </div>
+    </main></div>
   )
   if (!me.data) return (
     <Routes>
