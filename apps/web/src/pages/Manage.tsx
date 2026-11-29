@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon } from '../components/Icons'
 import { Invites } from '../components/Invites'
+import { RouteEditor } from '../components/Route'
 import { Title, TypeSticker } from '../components/Street'
 import { useEvent, useEventUpdates, useHostedEvent, usePostEventUpdate } from '../lib/api'
 import { errText, fmtDayTime, fromNow } from '../lib/format'
@@ -123,6 +124,8 @@ export function Manage() {
       )}
 
       {editable && <Invites eventId={id} isHost visibility={h.visibility} startOpen={params.get('invite') === '1'} />}
+
+      {editable && <RouteEditor eventId={id} />}
 
       <section className="card stack" aria-label="Updates">
         <b>Updates</b>

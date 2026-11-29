@@ -1,7 +1,19 @@
 # Media — profile pics, garage, proofs: upload or link
 
-Status: **plan** (2026-11-29). Nothing built yet. Prices checked 2026-11-29 and listed under Sources;
-re-check before buying anything.
+Status: **Phase 1 built** (migration 016, 2026-11-29). Lucas's decisions: option A (Supabase Storage)
+for images; videos are links only; profile + garage are images only, **one photo per bike**; Proper
+BoltStack proofs use links (`evidence_url`) for now; video storage later.
+
+How Phase 1 actually landed (simpler than the `media` table below — that table arrives with video):
+- `rider.avatar_url` and `bike.photo_url` hold a **storage path** (`<rider_id>/<uuid>.webp`), not a URL;
+  a trigger refuses any path that isn't the owner's own upload.
+- Bucket `avatars` (public, 2 MB, webp/jpeg) — handle + picture are visible to all signed-in riders anyway.
+- Bucket `garage` (private, 5 MB) — readable only by riders the owner's profile circle allows
+  (`private.fn_can_see_garage_photo`), via 1-hour signed links.
+- Uploads only into your own folder (storage policies `lotdaze_photos_*`).
+- Phone resizes (avatar 512 px square, bike 1600 px) and re-encodes to WebP/JPEG → GPS/EXIF gone (`apps/web/src/lib/images.ts`).
+
+Prices checked 2026-11-29 and listed under Sources; re-check before buying anything.
 
 ## What we need
 - **Kinds of media:** profile picture · crew logo · garage photos and short clips per bike · event

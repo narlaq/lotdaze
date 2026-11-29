@@ -979,6 +979,86 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     }
                   ]
+                },"event_route": {
+                  Row: {
+                    "created_at": string,"created_by": string,"distance_m": number,"event_id": string,"geometry": NonNullable<Json>,"name": string | null,"point_count": number,"source": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"distance_m": number,"event_id": string,"geometry": NonNullable<Json>,"name"?: string | null,"point_count": number,"source"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"distance_m"?: number,"event_id"?: string,"geometry"?: NonNullable<Json>,"name"?: string | null,"point_count"?: number,"source"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "event_route_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_route_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_route_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_route_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "event"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_event_card"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_event_decorum"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_event_turnout"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_stats_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_route_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_upcoming_events"
+      referencedColumns: ["event_id"]
+    }
+                  ]
                 },"event_rsvp": {
                   Row: {
                     "bike_id": string | null,"event_id": string,"event_rsvp_id": string,"note": string | null,"plus_ones": number,"responded_at": string,"response": Database["public"]['Enums']["rsvp_response"],"rider_id": string,"rules_acknowledged_at": string | null
@@ -2472,6 +2552,9 @@ isOneToOne: false
 "fn_remove_connection":
 { Args: { "p_other": string }; Returns: undefined
                            },
+"fn_remove_event_route":
+{ Args: { "p_event": string }; Returns: undefined
+                           },
 "fn_remove_member":
 { Args: { "p_ban"?: boolean,"p_org": string,"p_rider": string }; Returns: undefined
                            },
@@ -2626,6 +2709,24 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "message"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"fn_set_event_route":
+{ Args: { "p_event": string,"p_geometry": Json,"p_name"?: string,"p_source"?: string }; Returns: {
+              "created_at": string,
+"created_by": string,
+"distance_m": number,
+"event_id": string,
+"geometry": NonNullable<Json>,
+"name": string | null,
+"point_count": number,
+"source": string | null,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "event_route"
         isOneToOne: true
         isSetofReturn: false
       } },

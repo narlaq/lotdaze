@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, type EventCard, type RsvpResponse, type Tables, type Views } from './supabase'
 import type { Json } from './database.types'
+import { prepareImage } from './images'
 
 /** Throw database errors so React Query (and our screens) can show them. */
 function ok<T>(r: { data: T; error: unknown }): NonNullable<T> {
@@ -498,6 +499,84 @@ export function useAddBike() {
     mutationFn: async (v: { riderId: string; make: string; model: string; year?: number; nickname?: string }) =>
       ok(await supabase.from('bike').insert({ rider_id: v.riderId, make: v.make, model: v.model, model_year: v.year, nickname: v.nickname })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bikes'] })
+  })
+}
+
+// ---------- Photos (Supabase Storage; migration 016) ----------
+// rider.avatar_url / bike.photo_url hold a PATH inside a bucket, not a URL.
+// avatars = public bucket (handle + picture are visible to everyone signed in anyway).
+// garage  = private bucket; a photo opens only through a short-lived signed link, and only for
+//           riders your profile circle allows (the storage policy checks that, not this code).
+
+/** Public URL for a profile picture path (no network call). */
+export const avatarSrc = (path?: string | null) =>
+  path ? supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl : null
+
+async function uploadPhoto(bucket: 'avatars' | 'garage', file: File, maxSide: number, square: boolean) {
+  const img = await prepareImage(file, maxSide, square)
+  const path = `${await myId()}/${crypto.randomUUID()}.${img.ext}`
+  ok(await supabase.storage.from(bucket).upload(path, img.blob, { contentType: img.contentType, upsert: false }))
+  return path
+}
+
+export function useSetAvatar() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { file: File | null; oldPath?: string | null }) => {
+      const path = v.file ? await uploadPhoto('avatars', v.file, 512, true) : null
+      ok(await supabase.from('rider').update({ avatar_url: path }).eq('rider_id', await myId()))
+      if (v.oldPath) await supabase.storage.from('avatars').remove([v.oldPath])     // best effort
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+/** One photo per bike: a new one replaces the old. file = null removes it. */
+export function useSetBikePhoto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { bikeId: string; file: File | null; oldPath?: string | null }) => {
+      const path = v.file ? await uploadPhoto('garage', v.file, 1600, false) : null
+      ok(await supabase.from('bike').update({ photo_url: path }).eq('bike_id', v.bikeId))
+      if (v.oldPath) await supabase.storage.from('garage').remove([v.oldPath])
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['bikes'] })
+  })
+}
+
+/** Signed links (1 hour) for garage photos the database lets me see. */
+export function useGaragePhotos(paths: string[]) {
+  const key = [...paths].sort()
+  return useQuery({
+    queryKey: ['garage-photos', key],
+    enabled: key.length > 0,
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const rows = ok(await supabase.storage.from('garage').createSignedUrls(key, 3600))
+      return new Map(rows.filter((r) => r.signedUrl && r.path).map((r) => [r.path as string, r.signedUrl]))
+    }
+  })
+}
+
+// ---------- Routes (migration 016) ----------
+export type RouteGeometry = { type: 'LineString'; coordinates: number[][] } | { type: 'MultiLineString'; coordinates: number[][][] }
+export type EventRoute = Omit<Tables<'event_route'>, 'geometry'> & { geometry: RouteGeometry }
+
+/** The route, if I'm allowed to see it — same rule as the spot. */
+export function useEventRoute(eventId: string) {
+  return useQuery({
+    queryKey: ['route', eventId],
+    queryFn: async () => maybe(await supabase.from('event_route').select('*').eq('event_id', eventId).maybeSingle()) as EventRoute | null
+  })
+}
+
+export function useSetRoute() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; geometry: RouteGeometry | null; name?: string; source?: string }) => v.geometry
+      ? ok(await supabase.rpc('fn_set_event_route', { p_event: v.eventId, p_geometry: v.geometry as unknown as Json, p_name: v.name, p_source: v.source }))
+      : ok(await supabase.rpc('fn_remove_event_route', { p_event: v.eventId })),
+    onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: ['route', v.eventId] }); qc.invalidateQueries({ queryKey: ['event-updates', v.eventId] }) }
   })
 }
 

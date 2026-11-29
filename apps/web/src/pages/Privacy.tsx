@@ -63,7 +63,7 @@ export function Privacy() {
         <h2 className="label">Blocked</h2>
         {blocked.length === 0 && <p className="small muted">Nobody. Blocking hides you from each other everywhere.</p>}
         {blocked.map((b) => (
-          <RiderRow key={b.rider_id!} handle={b.handle!}>
+          <RiderRow key={b.rider_id!} handle={b.handle!} avatar={b.avatar_url}>
             <button className="btn" style={{ minHeight: 40 }} disabled={act.isPending}
               onClick={() => act.mutate({ action: 'unblock', riderId: b.rider_id! })}>Unblock</button>
           </RiderRow>
