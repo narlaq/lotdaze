@@ -177,33 +177,79 @@ Staff roles are granted **by hand in the Supabase SQL Editor, keyed by the accou
 a migration. This repo is public: emails, and which handle is an admin, don't belong in it. Every grant
 is still recorded (`audit_log` for `platform_staff`, the hash-chained `pbs.ledger` for `pbs.staff`).
 
-The account must have finished sign-up (picked a handle) first. Check, then grant:
+The account must have finished sign-up (picked a handle) first. Check, then grant (SQL in the
+house style — docs/sql-style.md):
 
 ```sql
 -- 1. Find the accounts (both should come back)
-SELECT u.email, r.handle, r.rider_id
-FROM auth.users u JOIN public.rider r ON r.auth_subject = u.id
-WHERE lower(u.email) IN ('admin@example.com', 'staff@example.com');
+SELECT
+    "users"."email" "Email"
+    , "rider"."handle" "Handle"
+FROM
+    "auth"."users"
+    INNER JOIN "public"."rider" ON "users"."id" = "rider"."auth_subject"
+WHERE
+    LOWER("users"."email") IN ('admin@example.com', 'staff@example.com');
 
 -- 2. Grant. Roles: platform_staff = app_admin | moderator;  pbs.staff = pbs_admin | stamper
-INSERT INTO public.platform_staff (rider_id, role)
-SELECT r.rider_id, 'app_admin' FROM auth.users u JOIN public.rider r ON r.auth_subject = u.id
-WHERE lower(u.email) = 'admin@example.com'
+BEGIN;
+
+INSERT INTO "public"."platform_staff"
+(
+    "rider_id"
+    , "role"
+)
+SELECT
+    "rider"."rider_id"
+    , CAST ( 'app_admin' AS "public"."staff_role" )
+FROM
+    "auth"."users"
+    INNER JOIN "public"."rider" ON "users"."id" = "rider"."auth_subject"
+WHERE
+    LOWER("users"."email") = 'admin@example.com'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO pbs.staff (rider_id, role)
-SELECT r.rider_id, 'pbs_admin' FROM auth.users u JOIN public.rider r ON r.auth_subject = u.id
-WHERE lower(u.email) = 'admin@example.com'
-ON CONFLICT (rider_id, role) DO UPDATE SET revoked_at = NULL;
+INSERT INTO "pbs"."staff"
+(
+    "rider_id"
+    , "role"
+)
+SELECT
+    "rider"."rider_id"
+    , CAST ( 'pbs_admin' AS "pbs"."staff_role" )
+FROM
+    "auth"."users"
+    INNER JOIN "public"."rider" ON "users"."id" = "rider"."auth_subject"
+WHERE
+    LOWER("users"."email") = 'admin@example.com'
+ON CONFLICT ("rider_id", "role") DO UPDATE
+SET
+    "revoked_at" = NULL;
+
+COMMIT;
 
 -- 3. Check who holds what
-SELECT r.handle, s.role::text AS role, 'platform' AS area FROM public.platform_staff s JOIN public.rider r USING (rider_id)
+SELECT
+    "rider"."handle" "Handle"
+    , CAST ( "platform_staff"."role" AS TEXT ) "Role"
+    , 'platform' "Area"
+FROM
+    "public"."platform_staff"
+    INNER JOIN "public"."rider" ON "platform_staff"."rider_id" = "rider"."rider_id"
 UNION ALL
-SELECT r.handle, s.role::text, 'pbs' FROM pbs.staff s JOIN public.rider r USING (rider_id) WHERE s.revoked_at IS NULL;
+SELECT
+    "rider"."handle"
+    , CAST ( "staff"."role" AS TEXT )
+    , 'pbs'
+FROM
+    "pbs"."staff"
+    INNER JOIN "public"."rider" ON "staff"."rider_id" = "rider"."rider_id"
+WHERE
+    "staff"."revoked_at" IS NULL;
 ```
 
 Once a PBS admin exists, more stampers can be granted with `fn_pbs_grant_role` (no screen for it yet).
-To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs.staff SET revoked_at = now() WHERE …`.
+To take a role away: `DELETE FROM "public"."platform_staff" WHERE …` / `UPDATE "pbs"."staff" SET "revoked_at" = NOW() WHERE …`.
 
 ## Next up
 
