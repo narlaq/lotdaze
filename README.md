@@ -158,9 +158,15 @@ installed app on a phone, where links tend to open in the wrong browser); the li
      and Site URL in Supabase. Nothing in the database changes.
 2. **Raise the email limit**: Authentication → Rate Limits → emails per hour (30 is the default with
    custom SMTP; raise it before a big event).
-3. **Template**: Authentication → Emails → Templates → **Magic Link** → paste
-   `supabase/templates/magic_link.html`; subject `Your LotDaze code: {{ .Token }}`.
-4. In the app, after the rider types the code:
+3. **Templates — paste into BOTH**: Authentication → Emails → Templates → **Magic Link** *and*
+   **Confirm signup** → paste `supabase/templates/magic_link.html`; subject `Your LotDaze code: {{ .Token }}`.
+   (Brand-new emails get *Confirm signup*, returning riders get *Magic Link*. Skip one and half your
+   riders get Supabase's default email with no code.)
+4. **URL Configuration** (Authentication → URL Configuration): Site URL `https://lotdaze.recd-it.app`;
+   Redirect URLs `https://lotdaze.recd-it.app/**` (+ `http://localhost:5173/**` for local dev). If the
+   app's address isn't on this list, Supabase silently sends the link to the Site URL — which starts
+   out as `http://localhost:3000`.
+5. In the app, after the rider types the code:
    `supabase.auth.verifyOtp({ email, token: code, type: 'email' })`. Then call
    `fn_create_profile` the first time (18+ and terms checkboxes).
 
