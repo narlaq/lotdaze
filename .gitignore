@@ -3,3 +3,4 @@
 supabase/.temp/
 node_modules/
 !apps/web/.env.example
+__pycache__/
