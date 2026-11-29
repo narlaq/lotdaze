@@ -44,6 +44,7 @@ export function Me() {
           <Title size="lg" spray={false}>{me.handle}</Title>
           <div className="small muted">{me.home ? `${me.home.name}, ${me.home.state}` : 'No home city'}
             {' '}<button className="link-btn small" onClick={() => setEditCity(!editCity)}>{editCity ? 'Cancel' : 'Change'}</button></div>
+          <Link to={`/r/${me.handle}`} className="small">View my profile</Link>
         </div>
       </section>
       {setAvatar.error && <p className="error" role="alert">{errText(setAvatar.error)}</p>}

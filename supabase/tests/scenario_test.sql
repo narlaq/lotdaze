@@ -904,6 +904,35 @@ SELECT pg_temp.expect('…and shows once you''re going',
     (SELECT name FROM event_route r JOIN event e USING (event_id) WHERE e.title = 'Sunday Loop'), 'Quick loop');
 
 -- =============================================================================
+-- 22. RIDER PROFILE (017): handle, garage, and crews the rider chose to show
+-- =============================================================================
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('crews stay off the profile until the rider opts in',
+    (SELECT crews FROM vw_rider_profile WHERE handle = 'ace_wheelies'), NULL::jsonb);
+SELECT pg_temp.as_rider(:A);
+SELECT fn_show_crew_on_profile((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'), true);
+SELECT pg_temp.expect('my crews list remembers the choice',
+    (SELECT show_on_profile FROM vw_my_orgs WHERE slug = 'kzoo-stunt'), true);
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('a friend sees the crew on the profile',
+    (SELECT crews -> 0 ->> 'name' FROM vw_rider_profile WHERE handle = 'ace_wheelies'), 'Kzoo Stunt Crew');
+SELECT pg_temp.expect('…plus the garage',
+    (SELECT jsonb_array_length(garage) > 0 FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('outside the profile circle: no crews, no garage',
+    (SELECT crews IS NULL AND garage IS NULL FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
+SELECT pg_temp.as_rider(:A);
+UPDATE org SET is_listed = false WHERE slug = 'kzoo-stunt';
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('an unlisted crew is never revealed through a member''s profile',
+    (SELECT crews FROM vw_rider_profile WHERE handle = 'ace_wheelies'), NULL::jsonb);
+SELECT pg_temp.as_rider(:A);
+UPDATE org SET is_listed = true WHERE slug = 'kzoo-stunt';
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect_error('you can only show crews you''re actually in',
+    format('SELECT fn_show_crew_on_profile(%L, true)', (SELECT org_id FROM org WHERE slug = 'kzoo-stunt')), 'not an active member');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

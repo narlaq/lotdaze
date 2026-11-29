@@ -426,6 +426,28 @@ export function usePeopleAction() {
   })
 }
 
+// ---------- Rider profile (017): handle, garage, crews they chose to show ----------
+export type ProfileBike = { bike_id: string; make: string; model: string; year: number | null; nickname: string | null; photo_url: string | null; is_primary: boolean }
+export type ProfileCrew = { org_id: string; name: string; slug: string; org_type: string; role: string }
+export type RiderProfile = Omit<Views<'vw_rider_profile'>, 'garage' | 'crews'> & { garage: ProfileBike[] | null; crews: ProfileCrew[] | null }
+
+/** One rider's profile as I'm allowed to see it (null = not visible to me / doesn't exist). */
+export function useRiderProfile(handle: string) {
+  return useQuery({
+    queryKey: ['profile', handle.toLowerCase()],
+    queryFn: async () => maybe(await supabase.from('vw_rider_profile').select('*').eq('handle', handle).maybeSingle()) as RiderProfile | null
+  })
+}
+
+export function useShowCrewOnProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { orgId: string; show: boolean }) =>
+      ok(await supabase.rpc('fn_show_crew_on_profile', { p_org: v.orgId, p_show: v.show })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['orgs'] })
+  })
+}
+
 /** Open (or find) a DM. Non-friends get a message request, if their DM setting allows it. */
 export function useStartDm() {
   return useMutation({

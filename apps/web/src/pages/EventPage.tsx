@@ -196,7 +196,7 @@ export function EventPage() {
         {(people.data ?? []).filter((p) => p.response !== 'not_going').map((p) => (
           <div key={p.rider_id} className="row" style={{ padding: '7px 2px', borderBottom: '1px solid var(--line)' }}>
             <Avatar handle={p.handle} path={p.avatar_url} />
-            <div className="grow"><b>{p.handle}</b>{p.bike && <div className="small muted">{p.bike}</div>}</div>
+            <div className="grow"><Link to={`/r/${p.handle}`} style={{ fontWeight: 800 }}>{p.handle}</Link>{p.bike && <div className="small muted">{p.bike}</div>}</div>
             <span className={`badge ${p.response === 'going' ? 'ok' : 'warn'}`}>{p.response === 'waitlist' ? 'Waitlist' : p.response === 'going' ? 'Going' : 'Maybe'}</span>
           </div>
         ))}

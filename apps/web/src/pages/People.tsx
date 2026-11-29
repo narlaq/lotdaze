@@ -43,8 +43,6 @@ function Friends() {
   const dm = useStartDm()
   const [filter, setFilter] = useState('')
   const [adding, setAdding] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
-  const [confirmBlock, setConfirmBlock] = useState<string | null>(null)
 
   const friends = (people.data ?? []).filter((p) => p.relation === 'accepted')
     .filter((p) => !filter || p.handle?.toLowerCase().includes(filter.toLowerCase().replace(/^@/, '')))
@@ -68,22 +66,9 @@ function Friends() {
       )}
       <section aria-label="Friends">
         {friends.map((f) => (
-          <div key={f.rider_id!}>
-            <RiderRow handle={f.handle!} avatar={f.avatar_url} sub={f.home_area ?? undefined} onClick={() => setOpen(open === f.rider_id ? null : f.rider_id)}>
-              <button className="btn" style={{ minHeight: 40 }} disabled={dm.isPending} onClick={() => message(f.rider_id!)}>Message</button>
-            </RiderRow>
-            {open === f.rider_id && (
-              <div className="row" style={{ padding: '8px 0 12px', gap: 8 }}>
-                <button className="btn grow" style={{ minHeight: 40 }} onClick={() => act.mutate({ action: 'remove', riderId: f.rider_id! })}>Unfriend</button>
-                {confirmBlock === f.rider_id
-                  ? <button className="btn grow" style={{ minHeight: 40, background: 'var(--stop)', color: 'var(--onfill)', border: 0 }}
-                      onClick={() => act.mutate({ action: 'block', riderId: f.rider_id! }, { onSuccess: () => setConfirmBlock(null) })}>Yes, block</button>
-                  : <button className="btn grow" style={{ minHeight: 40 }} onClick={() => setConfirmBlock(f.rider_id!)}>Block…</button>}
-              </div>
-            )}
-            {open === f.rider_id && confirmBlock === f.rider_id &&
-              <p className="small muted" style={{ margin: '0 0 8px' }}>Blocking hides you from each other everywhere — events, chats, profiles. Undo it in Me → Privacy.</p>}
-          </div>
+          <RiderRow key={f.rider_id!} handle={f.handle!} avatar={f.avatar_url} sub={f.home_area ?? undefined} onClick={() => nav(`/r/${f.handle}`)}>
+            <button className="btn" style={{ minHeight: 40 }} disabled={dm.isPending} onClick={() => message(f.rider_id!)}>Message</button>
+          </RiderRow>
         ))}
       </section>
     </>
@@ -126,6 +111,7 @@ function RelationButton({ r, onAdd, pending }: { r: FoundRider; onAdd: () => voi
 
 // ---------------------------------------------------------------------------
 function Requests() {
+  const nav = useNavigate()
   const people = usePeople()
   const rode = useRodeWith()
   const act = usePeopleAction()
@@ -140,7 +126,7 @@ function Requests() {
         <h2 className="label">Want to be friends</h2>
         {incoming.length === 0 && <p className="small muted">Nothing waiting.</p>}
         {incoming.map((p) => (
-          <RiderRow key={p.rider_id!} handle={p.handle!} avatar={p.avatar_url} sub={p.requested_at ? `asked ${fmtDay(p.requested_at)}` : undefined}>
+          <RiderRow key={p.rider_id!} handle={p.handle!} avatar={p.avatar_url} onClick={() => nav(`/r/${p.handle}`)} sub={p.requested_at ? `asked ${fmtDay(p.requested_at)}` : undefined}>
             <button className="btn" style={{ minHeight: 40 }} disabled={act.isPending} onClick={() => go('decline', p.rider_id!)}>No</button>
             <button className="btn ink" style={{ minHeight: 40 }} disabled={act.isPending} onClick={() => go('accept', p.rider_id!)}>Accept</button>
           </RiderRow>
@@ -151,7 +137,7 @@ function Requests() {
         <section aria-label="Riders you rode with">
           <h2 className="label">You rode with</h2>
           {(rode.data ?? []).map((r) => (
-            <RiderRow key={r.rider_id} handle={r.handle} avatar={r.avatar_url} sub={`${r.event_title} · ${fmtDay(r.last_rode)}`}>
+            <RiderRow key={r.rider_id} handle={r.handle} avatar={r.avatar_url} onClick={() => nav(`/r/${r.handle}`)} sub={`${r.event_title} · ${fmtDay(r.last_rode)}`}>
               <button className="btn ink" style={{ minHeight: 40 }} disabled={act.isPending} onClick={() => go('request', r.rider_id)}>Add</button>
             </RiderRow>
           ))}
@@ -162,7 +148,7 @@ function Requests() {
         <section aria-label="Requests you sent">
           <h2 className="label">You asked</h2>
           {outgoing.map((p) => (
-            <RiderRow key={p.rider_id!} handle={p.handle!} avatar={p.avatar_url} sub="waiting on them">
+            <RiderRow key={p.rider_id!} handle={p.handle!} avatar={p.avatar_url} onClick={() => nav(`/r/${p.handle}`)} sub="waiting on them">
               <button className="btn" style={{ minHeight: 40 }} disabled={act.isPending} onClick={() => go('remove', p.rider_id!)}>Cancel</button>
             </RiderRow>
           ))}
