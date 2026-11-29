@@ -857,6 +857,53 @@ SELECT pg_temp.expect('…and still shown to a friend',
     (SELECT home_area IS NOT NULL FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
 
 -- =============================================================================
+-- 21. PHOTOS + ROUTES (016)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+CREATE TEMP TABLE pic AS SELECT fn_me()::text || '/' || gen_random_uuid()::text || '.webp' AS path;
+INSERT INTO storage.objects (bucket_id, name) SELECT 'garage', path FROM pic;
+SELECT pg_temp.expect_error('can''t upload into someone else''s folder',
+    format('INSERT INTO storage.objects (bucket_id, name) VALUES (''garage'', %L)',
+           (SELECT rider_id FROM ids WHERE handle = 'bree636')::text || '/' || gen_random_uuid()::text || '.webp'),
+    'row-level security');
+UPDATE bike SET photo_url = (SELECT path FROM pic) WHERE rider_id = fn_me() AND make = 'Kawasaki';
+SELECT pg_temp.expect_error('a bike photo must be your own upload',
+    format('UPDATE bike SET photo_url = %L WHERE rider_id = fn_me()',
+           (SELECT rider_id FROM ids WHERE handle = 'bree636')::text || '/' || gen_random_uuid()::text || '.webp'),
+    'your own uploads');
+SELECT pg_temp.expect_error('a profile picture path must be your own upload',
+    'UPDATE rider SET avatar_url = ''https://example.com/me.jpg'' WHERE rider_id = fn_me()', 'your own uploads');
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('a friend can open the garage photo',
+    (SELECT count(*) FROM storage.objects o JOIN pic ON o.name = pic.path), 1::bigint);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('a rider outside the profile circle can''t',
+    (SELECT count(*) FROM storage.objects o JOIN pic ON o.name = pic.path), 0::bigint);
+
+-- Routes follow the spot rule.
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('RIDE_OUT', 'Sunday Loop', now() + interval '4 days', 'Kalamazoo, MI',
+    p_visibility => 'public', p_place_name => 'Gas station on Westnedge');
+SELECT pg_temp.expect('a 3-point loop is stored with its distance',
+    (SELECT distance_m BETWEEN 2000 AND 4000 FROM fn_set_event_route((SELECT event_id FROM event WHERE title = 'Sunday Loop'),
+        '{"type":"LineString","coordinates":[[-85.60,42.29],[-85.59,42.30],[-85.60,42.29]]}'::jsonb, 'Quick loop', 'gpx')), true);
+SELECT pg_temp.expect_error('a route has to be a line',
+    format('SELECT fn_set_event_route(%L, %L)', (SELECT event_id FROM event WHERE title = 'Sunday Loop'),
+           '{"type":"Point","coordinates":[-85.6,42.29]}'), 'must be a line');
+SELECT pg_temp.expect_error('junk coordinates are refused',
+    format('SELECT fn_set_event_route(%L, %L)', (SELECT event_id FROM event WHERE title = 'Sunday Loop'),
+           '{"type":"LineString","coordinates":[[-85.6,42.29],[500,42.3]]}'), 'valid coordinates');
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('the route stays hidden with the spot until you RSVP',
+    (SELECT count(*) FROM event_route r JOIN event e USING (event_id) WHERE e.title = 'Sunday Loop'), 0::bigint);
+SELECT pg_temp.expect_error('only the host can set the route',
+    format('SELECT fn_set_event_route(%L, %L)', (SELECT event_id FROM event WHERE title = 'Sunday Loop'),
+           '{"type":"LineString","coordinates":[[-85.6,42.29],[-85.5,42.3]]}'), 'not found');
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Sunday Loop'), 'going', p_ack_rules => true);
+SELECT pg_temp.expect('…and shows once you''re going',
+    (SELECT name FROM event_route r JOIN event e USING (event_id) WHERE e.title = 'Sunday Loop'), 'Quick loop');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

@@ -35,7 +35,10 @@ export function About() {
         <li>Place data © <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>,
           licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</li>
         <li>Fonts: Sedgwick Ave Display and Saira Stencil One (SIL Open Font License 1.1), Permanent Marker (Apache License 2.0).</li>
-        <li>Maps and directions open in your own maps app.</li>
+        <li>Route maps: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
+          © <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> ·
+          data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
+          Drawn with MapLibre GL (BSD). Directions open in your own maps app.</li>
       </ul>
       <Link to="/" className="tiny muted">Home</Link>
     </main>

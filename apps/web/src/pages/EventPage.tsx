@@ -1,10 +1,12 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon, LockIcon, NavIcon, PinIcon } from '../components/Icons'
+import { Avatar } from '../components/Avatar'
 import { Invites } from '../components/Invites'
+import { RouteCard } from '../components/Route'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
 import { useAttendees, useEvent, useEventUpdates, useViewAs, type Audience } from '../lib/api'
-import { errText, fmtDayTime, fmtTime, fromNow, initials } from '../lib/format'
+import { errText, fmtDayTime, fmtTime, fromNow } from '../lib/format'
 import { detectPlatform, navigateUrl, wazeUrl } from '../lib/location'
 
 export function EventPage() {
@@ -129,7 +131,6 @@ export function EventPage() {
               {waze && <a href={waze} className="btn" style={{ flex: 1 }} target="_blank" rel="noopener">Waze</a>}
             </div>
           )}
-          {card.route_url && <a href={card.route_url} className="small" target="_blank" rel="noopener">Ride route</a>}
         </section>
       ) : (
         <section className="card locked row" aria-label="Spot">
@@ -140,6 +141,8 @@ export function EventPage() {
           </div>
         </section>
       )}
+
+      <RouteCard eventId={id} title={card.title ?? 'Route'} routeUrl={card.location_visible ? card.route_url : null} hidden={!card.location_visible} />
 
       <section className="card" style={{ padding: '4px 14px' }} aria-label="How this one runs">
         {!['not_applicable', null, undefined].includes(permission) && (
@@ -192,7 +195,7 @@ export function EventPage() {
         </div>
         {(people.data ?? []).filter((p) => p.response !== 'not_going').map((p) => (
           <div key={p.rider_id} className="row" style={{ padding: '7px 2px', borderBottom: '1px solid var(--line)' }}>
-            <span className="avatar sm">{initials(p.handle)}</span>
+            <Avatar handle={p.handle} path={p.avatar_url} />
             <div className="grow"><b>{p.handle}</b>{p.bike && <div className="small muted">{p.bike}</div>}</div>
             <span className={`badge ${p.response === 'going' ? 'ok' : 'warn'}`}>{p.response === 'waitlist' ? 'Waitlist' : p.response === 'going' ? 'Going' : 'Maybe'}</span>
           </div>

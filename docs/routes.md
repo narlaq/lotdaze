@@ -1,7 +1,18 @@
 # Ride routes — OpenStreetMap, GeoJSON, and a route planner
 
-Status: **research + recommendation** (2026-11-29). Nothing here is built yet. Today a ride out
-can carry a `route_url` link in `event_location`.
+Status: **Step 1 built** (migration 016, 2026-11-29). Lucas: "not sure we'll ever go beyond import and
+open in maps — why reinvent the wheel." So Steps 2–3 below are parked.
+
+What's built:
+- `event_route` (one per event): GeoJSON line, distance, point count, name, source. Readable only under
+  the **spot rule** (`fn_can_see_location`). Written by `fn_set_event_route` (checks shape, ≤5000 points,
+  computes distance) / `fn_remove_event_route`; adding/changing posts an event update.
+- Host: Manage page → Ride route → import `.gpx` / `.kml` / `.geojson` (parsed on the phone with
+  `@tmcw/togeojson`, timestamps/elevation dropped, thinned to ≤3000 points), preview, save/replace/remove.
+- Riders: map on the event page + **Download GPX** + **To the start**. `route_url` (a link) still works.
+- Map: MapLibre GL + **OpenFreeMap** tiles (no key, no cookies) instead of self-hosted Protomaps for now.
+  The tile server sees the viewed area; switching to Protomaps on R2 later = change the style URL in
+  `RouteMap.tsx`. If tiles fail, the line still draws on a plain background.
 
 ## The basics
 

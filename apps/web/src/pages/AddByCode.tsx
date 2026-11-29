@@ -2,7 +2,8 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EmptyState, Title } from '../components/Street'
 import { usePeekCode, useRedeemCode, useStartDm } from '../lib/api'
-import { errText, initials } from '../lib/format'
+import { errText } from '../lib/format'
+import { Avatar } from '../components/Avatar'
 
 export function AddByCode() {
   const { code = '' } = useParams()
@@ -27,7 +28,7 @@ export function AddByCode() {
     <main className="page no-tabs">
       <Title size="lg">{done ? 'Linked up' : 'Add rider'}</Title>
       <div className="card center stack" style={{ alignItems: 'center', padding: 24 }}>
-        <span className="avatar lg">{initials(r.handle)}</span>
+        <Avatar handle={r.handle} path={r.avatar_url} size="lg" />
         <b style={{ fontSize: 22 }}>@{r.handle}</b>
         {r.display_name && <span className="muted">{r.display_name}</span>}
         {r.relation === 'me' && <span className="muted">That’s your own code.</span>}
