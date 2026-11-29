@@ -2,8 +2,8 @@
 
 **All new SQL follows this** — migrations, tests, snippets for the SQL Editor, examples in docs.
 Source: [T-SQL Style Guide](https://narlaq.github.io/projects/tsql-style-guide.html) (written for SQL
-Server at Northpointe Bank). Migrations 001–019 predate this rule; they're deployed and never edited,
-so they stay as they are.
+Server at Northpointe Bank). Migrations 001–019 were written before this rule and restyled to it on
+2026-11-29 (formatting only, proven identical; see "Restyling deployed migrations" below).
 
 | Rule | T-SQL original | In Postgres |
 |---|---|---|
@@ -18,6 +18,7 @@ so they stay as they are.
 | Casts | `CAST ( x AS DATE )` with inner spaces (also CONVERT, ISNULL, COALESCE, NULLIF, TRY_CAST) | Same — **no `::` shorthand**. `COALESCE ( a, b )`, `NULLIF ( a, b )` |
 | Semicolons | Every statement | Same |
 | Procedures | `SET NOCOUNT ON; SET XACT_ABORT ON;` first | Not needed: a Postgres function is all-or-nothing already. Hand-run scripts in the SQL Editor go in `BEGIN; … COMMIT;`. **Never put `BEGIN`/`COMMIT` in a migration file**: the deploy already wraps each migration in one transaction, and an extra `COMMIT` breaks that. |
+| Variables | `@variables` are never bracketed | PL/pgSQL variables and parameters stay bare, like `@variables`: `p_event`, `v_count`, `me`, `NEW`, `OLD`, `TG_OP`. Their fields are columns, so those are quoted: `NEW."updated_at"`, `e."status"`. Parameter names are part of the API (the app passes them by name), so they never change |
 | Naming | `usp`/`fn` prefixes, Dim/Fact, schemas by layer | `fn_` for functions (`fn_tr_` triggers), `vw_` views, `p_` policies, `tr_` triggers. Schemas: `public` (API), `private` (helpers), `pbs` (Proper BoltStack) |
 
 Postgres has no `TOP` (use `LIMIT`), joins strings with `||`, and uses `ILIKE` for case-insensitive
@@ -42,3 +43,27 @@ GROUP BY
 ORDER BY
     "Events Hosted" DESC;
 ```
+
+## Restyling deployed migrations
+
+Deployed migrations are never changed in meaning. Changing only their *formatting* is safe because
+Supabase records which migration versions (the timestamp in the file name) have run, and never re-runs
+them: production runs nothing. Fresh databases (CI, a new project) build from the restyled files, so
+those files must build exactly the same database. That is proven, not eyeballed:
+
+```bash
+# Build a database from each folder and compare everything (needs local Postgres + pip install "pglast>=6,<7")
+python3 supabase/tests/sql_equivalence.py <folder with the old files> supabase/migrations
+```
+
+It compares the full schema dump (tables, columns, constraints, indexes, grants, triggers, comments,
+function headers), every view, policy and function body as a Postgres parse tree (so quoting, keyword
+case, `::` vs `CAST`, comments and layout don't count, but any change in logic does), and all seeded
+data. Table aliases are matched by the table they stand for, so `FROM rider r` → `FROM "rider"` is
+fine while pointing a column at the wrong table is caught. Then the scenario test must still pass.
+
+Two things a restyle must leave alone inside function bodies, because they change the parse tree:
+adding or removing a qualifier (`"handle"` stays unqualified if it was; `"rider"."handle"` stays
+qualified) and adding a schema to a name. New code should qualify columns whenever more than one
+table is in play.
+

@@ -17,66 +17,113 @@
 --   scale, nothing to install, runs the same in CI and on Supabase.
 -- =============================================================================
 
-CREATE TABLE place (
-    place_id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name       text NOT NULL,
-    state      char(2) NOT NULL CHECK (state ~ '^[A-Z]{2}$'),
-    latitude   numeric(9,4) NOT NULL CHECK (latitude  BETWEEN -90  AND 90),
-    longitude  numeric(9,4) NOT NULL CHECK (longitude BETWEEN -180 AND 180)
+CREATE TABLE "public"."place"
+(
+    "place_id"      INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+    , "name"        TEXT NOT NULL
+    , "state"       CHAR(2) NOT NULL CHECK ("state" ~ '^[A-Z]{2}$')
+    , "latitude"    NUMERIC(9, 4) NOT NULL CHECK ("latitude"  BETWEEN -90  AND 90)
+    , "longitude"   NUMERIC(9, 4) NOT NULL CHECK ("longitude" BETWEEN -180 AND 180)
 );
-CREATE INDEX ix_place_name_trgm ON place USING gin (name gin_trgm_ops);
-CREATE INDEX ix_place_name_lower ON place (lower(name) text_pattern_ops);
-CREATE INDEX ix_place_latlng ON place (latitude, longitude);
+CREATE INDEX "ix_place_name_trgm" ON "public"."place" USING GIN ("name" gin_trgm_ops);
+CREATE INDEX "ix_place_name_lower" ON "public"."place" (LOWER("name") text_pattern_ops);
+CREATE INDEX "ix_place_latlng" ON "public"."place" ("latitude", "longitude");
 
-ALTER TABLE place ENABLE ROW LEVEL SECURITY;
-CREATE POLICY p_place_read ON place FOR SELECT TO authenticated USING (true);
-REVOKE INSERT, UPDATE, DELETE ON place FROM anon, authenticated;
+ALTER TABLE "public"."place" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "p_place_read" ON "public"."place" FOR SELECT TO "authenticated" USING (TRUE);
+REVOKE INSERT, UPDATE, DELETE ON "public"."place" FROM "anon", "authenticated";
 
 -- Great-circle distance in miles.
-CREATE OR REPLACE FUNCTION fn_miles(lat1 numeric, lng1 numeric, lat2 numeric, lng2 numeric)
-RETURNS double precision LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT 3958.8 * 2 * asin(sqrt(
-        power(sin(radians((lat2 - lat1)::float8) / 2), 2) +
-        cos(radians(lat1::float8)) * cos(radians(lat2::float8)) *
-        power(sin(radians((lng2 - lng1)::float8) / 2), 2)))
+CREATE OR REPLACE FUNCTION "public"."fn_miles"
+(
+    lat1 NUMERIC
+    , lng1 NUMERIC
+    , lat2 NUMERIC
+    , lng2 NUMERIC
+)
+RETURNS DOUBLE PRECISION
+LANGUAGE sql
+IMMUTABLE
+PARALLEL SAFE
+AS $$
+    SELECT 3958.8 * 2 * ASIN(SQRT(
+        POWER(SIN(RADIANS(CAST ( lat2 - lat1 AS FLOAT8 )) / 2), 2)
+        + COS(RADIANS(CAST ( lat1 AS FLOAT8 ))) * COS(RADIANS(CAST ( lat2 AS FLOAT8 )))
+        * POWER(SIN(RADIANS(CAST ( lng2 - lng1 AS FLOAT8 )) / 2), 2)));
 $$;
 
 -- City picker: "kal" -> Kalamazoo, MI first. Prefix matches rank above fuzzy ones.
-CREATE OR REPLACE FUNCTION fn_search_places(p_query text, p_state text DEFAULT NULL, p_limit int DEFAULT 10)
-RETURNS TABLE (place_id integer, name text, state char(2), label text)
-LANGUAGE sql STABLE SET search_path = public, extensions AS $$   -- Supabase may keep pg_trgm in "extensions"
-    SELECT p.place_id, p.name, p.state, p.name || ', ' || p.state
-    FROM place p
-    WHERE length(btrim(p_query)) >= 2
-      AND (p_state IS NULL OR p.state = upper(p_state))
-      AND (lower(p.name) LIKE lower(btrim(p_query)) || '%' OR p.name % btrim(p_query))
-    ORDER BY (lower(p.name) LIKE lower(btrim(p_query)) || '%') DESC,
-             similarity(p.name, btrim(p_query)) DESC,
-             length(p.name), p.name
-    LIMIT LEAST(GREATEST(p_limit, 1), 25)
+CREATE OR REPLACE FUNCTION "public"."fn_search_places"
+(
+    p_query TEXT
+    , p_state TEXT DEFAULT NULL
+    , p_limit INT DEFAULT 10
+)
+RETURNS TABLE
+(
+    "place_id" INTEGER
+    , "name" TEXT
+    , "state" CHAR(2)
+    , "label" TEXT
+)
+LANGUAGE sql
+STABLE
+SET search_path = public, extensions   -- Supabase may keep pg_trgm in "extensions"
+AS $$
+    SELECT
+        "place"."place_id"
+        , "place"."name"
+        , "place"."state"
+        , "place"."name" || ', ' || "place"."state"
+    FROM "place"
+    WHERE
+        LENGTH(BTRIM(p_query)) >= 2
+        AND
+        (
+            p_state IS NULL
+            OR "place"."state" = UPPER(p_state)
+        )
+        AND
+        (
+            LOWER("place"."name") LIKE LOWER(BTRIM(p_query)) || '%'
+            OR "place"."name" % BTRIM(p_query)
+        )
+    ORDER BY
+        (LOWER("place"."name") LIKE LOWER(BTRIM(p_query)) || '%') DESC
+        , SIMILARITY("place"."name", BTRIM(p_query)) DESC
+        , LENGTH("place"."name")
+        , "place"."name"
+    LIMIT LEAST(GREATEST(p_limit, 1), 25);
 $$;
 
 -- -----------------------------------------------------------------------------
 -- Rider home city + event area point
 -- -----------------------------------------------------------------------------
-ALTER TABLE rider ADD COLUMN home_place_id integer REFERENCES place;
-GRANT UPDATE (home_place_id) ON rider TO authenticated;            -- own row only (p_rider_update_own)
+ALTER TABLE "public"."rider" ADD COLUMN "home_place_id" INTEGER REFERENCES "public"."place";
+GRANT UPDATE ("home_place_id") ON "public"."rider" TO "authenticated";            -- own row only (p_rider_update_own)
 
-ALTER TABLE event ADD COLUMN area_place_id integer REFERENCES place;
-GRANT UPDATE (area_place_id) ON event TO authenticated;            -- hosts only (p_event_update)
-CREATE INDEX ix_event_area_place ON event (area_place_id) WHERE area_place_id IS NOT NULL;
+ALTER TABLE "public"."event" ADD COLUMN "area_place_id" INTEGER REFERENCES "public"."place";
+GRANT UPDATE ("area_place_id") ON "public"."event" TO "authenticated";            -- hosts only (p_event_update)
+CREATE INDEX "ix_event_area_place" ON "public"."event" ("area_place_id") WHERE "area_place_id" IS NOT NULL;
 
 -- New events default their area to the creator's home city (hosts can change it).
-CREATE OR REPLACE FUNCTION fn_tr_event_default_area()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+CREATE OR REPLACE FUNCTION "public"."fn_tr_event_default_area"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 BEGIN
-    IF NEW.area_place_id IS NULL THEN
-        SELECT home_place_id INTO NEW.area_place_id FROM rider WHERE rider_id = NEW.created_by;
+    IF NEW."area_place_id" IS NULL THEN
+        SELECT "home_place_id"
+        INTO NEW."area_place_id"
+        FROM "rider"
+        WHERE "rider_id" = NEW."created_by";
     END IF;
     RETURN NEW;
 END $$;
-CREATE TRIGGER tr_event_default_area BEFORE INSERT ON event
-    FOR EACH ROW EXECUTE FUNCTION fn_tr_event_default_area();
+CREATE TRIGGER "tr_event_default_area" BEFORE INSERT ON "public"."event"
+    FOR EACH ROW EXECUTE FUNCTION "public"."fn_tr_event_default_area"();
 
 -- -----------------------------------------------------------------------------
 -- Search. SECURITY INVOKER: the caller's own access rules decide which events
@@ -84,58 +131,122 @@ CREATE TRIGGER tr_event_default_area BEFORE INSERT ON event
 -- `card` is the event's vw_event_card row — exact location fields stay NULL
 -- until the caller is allowed to see the spot.
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION fn_events_near(p_lat numeric, p_lng numeric, p_miles integer DEFAULT 25)
-RETURNS TABLE (event_id uuid, distance_miles integer, area_label text, card jsonb)
-LANGUAGE plpgsql STABLE SET search_path = public AS $$
+CREATE OR REPLACE FUNCTION "public"."fn_events_near"
+(
+    p_lat NUMERIC
+    , p_lng NUMERIC
+    , p_miles INTEGER DEFAULT 25
+)
+RETURNS TABLE
+(
+    "event_id" UUID
+    , "distance_miles" INTEGER
+    , "area_label" TEXT
+    , "card" JSONB
+)
+LANGUAGE plpgsql
+STABLE
+SET search_path = public
+AS $$
 DECLARE
-    v_lat   numeric := round(p_lat, 2);                  -- ~1 km: never finer than this
-    v_lng   numeric := round(p_lng, 2);
-    v_miles integer := LEAST(GREATEST(COALESCE(p_miles, 25), 1), 500);
-    v_dlat  numeric;
-    v_dlng  numeric;
+    v_lat   NUMERIC := ROUND(p_lat, 2);                  -- ~1 km: never finer than this
+    v_lng   NUMERIC := ROUND(p_lng, 2);
+    v_miles INTEGER := LEAST(GREATEST(COALESCE ( p_miles, 25 ), 1), 500);
+    v_dlat  NUMERIC;
+    v_dlng  NUMERIC;
 BEGIN
-    IF v_lat IS NULL OR v_lng IS NULL OR v_lat NOT BETWEEN -90 AND 90 OR v_lng NOT BETWEEN -180 AND 180 THEN
+    IF v_lat IS NULL
+        OR v_lng IS NULL
+        OR v_lat NOT BETWEEN -90 AND 90
+        OR v_lng NOT BETWEEN -180 AND 180
+    THEN
         RAISE EXCEPTION 'Invalid location';
     END IF;
     v_dlat := v_miles / 69.0;
-    v_dlng := v_miles / GREATEST(69.0 * cos(radians(v_lat::float8)), 1);
+    v_dlng := v_miles / GREATEST(69.0 * COS(RADIANS(CAST ( v_lat AS FLOAT8 ))), 1);
     RETURN QUERY
-        SELECT u.event_id,
-               GREATEST(round(fn_miles(v_lat, v_lng, p.latitude, p.longitude))::integer, 1),
-               p.name || ', ' || p.state,
-               to_jsonb(u)
-        FROM vw_upcoming_events u
-        JOIN event e ON e.event_id = u.event_id
-        JOIN place p ON p.place_id = e.area_place_id
-        WHERE p.latitude  BETWEEN v_lat - v_dlat AND v_lat + v_dlat          -- index-friendly box first
-          AND p.longitude BETWEEN v_lng - v_dlng AND v_lng + v_dlng
-          AND fn_miles(v_lat, v_lng, p.latitude, p.longitude) <= v_miles      -- then the true circle
-        ORDER BY u.starts_at, 2;
+    SELECT
+        "vw_upcoming_events"."event_id"
+        , GREATEST(CAST ( ROUND("fn_miles"(v_lat, v_lng, "place"."latitude", "place"."longitude")) AS INTEGER ), 1)
+        , "place"."name" || ', ' || "place"."state"
+        , TO_JSONB("vw_upcoming_events")
+    FROM
+        "vw_upcoming_events"
+        INNER JOIN "event" ON "event"."event_id" = "vw_upcoming_events"."event_id"
+        INNER JOIN "place" ON "place"."place_id" = "event"."area_place_id"
+    WHERE
+        "place"."latitude" BETWEEN v_lat - v_dlat AND v_lat + v_dlat          -- index-friendly box first
+        AND "place"."longitude" BETWEEN v_lng - v_dlng AND v_lng + v_dlng
+        AND "fn_miles"(v_lat, v_lng, "place"."latitude", "place"."longitude") <= v_miles      -- then the true circle
+    ORDER BY
+        "vw_upcoming_events"."starts_at"
+        , 2;
 END $$;
 
-CREATE OR REPLACE FUNCTION fn_events_near_place(p_place_id integer, p_miles integer DEFAULT 25)
-RETURNS TABLE (event_id uuid, distance_miles integer, area_label text, card jsonb)
-LANGUAGE plpgsql STABLE SET search_path = public AS $$
-DECLARE pl place;
+CREATE OR REPLACE FUNCTION "public"."fn_events_near_place"
+(
+    p_place_id INTEGER
+    , p_miles INTEGER DEFAULT 25
+)
+RETURNS TABLE
+(
+    "event_id" UUID
+    , "distance_miles" INTEGER
+    , "area_label" TEXT
+    , "card" JSONB
+)
+LANGUAGE plpgsql
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+    pl "place";
 BEGIN
-    SELECT * INTO pl FROM place WHERE place_id = p_place_id;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Unknown place'; END IF;
-    RETURN QUERY SELECT * FROM fn_events_near(pl.latitude, pl.longitude, p_miles);
+    SELECT *
+    INTO pl
+    FROM "place"
+    WHERE "place_id" = p_place_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Unknown place';
+    END IF;
+    RETURN QUERY
+    SELECT *
+    FROM "fn_events_near"(pl."latitude", pl."longitude", p_miles);
 END $$;
 
-CREATE OR REPLACE FUNCTION fn_events_near_home(p_miles integer DEFAULT 25)
-RETURNS TABLE (event_id uuid, distance_miles integer, area_label text, card jsonb)
-LANGUAGE plpgsql STABLE SET search_path = public AS $$
-DECLARE v_home integer;
+CREATE OR REPLACE FUNCTION "public"."fn_events_near_home"
+(
+    p_miles INTEGER DEFAULT 25
+)
+RETURNS TABLE
+(
+    "event_id" UUID
+    , "distance_miles" INTEGER
+    , "area_label" TEXT
+    , "card" JSONB
+)
+LANGUAGE plpgsql
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+    v_home INTEGER;
 BEGIN
-    SELECT home_place_id INTO v_home FROM rider WHERE rider_id = fn_me();
+    SELECT "home_place_id"
+    INTO v_home
+    FROM "rider"
+    WHERE "rider_id" = "fn_me"();
     IF v_home IS NULL THEN
         RAISE EXCEPTION 'Set your home city first' USING HINT = 'home_city_required';
     END IF;
-    RETURN QUERY SELECT * FROM fn_events_near_place(v_home, p_miles);
+    RETURN QUERY
+    SELECT *
+    FROM "fn_events_near_place"(v_home, p_miles);
 END $$;
 
 -- Calls with no login get nothing from these (vw_upcoming_events is empty for anon).
-REVOKE EXECUTE ON FUNCTION fn_events_near(numeric, numeric, integer),
-                           fn_events_near_place(integer, integer),
-                           fn_events_near_home(integer) FROM anon;
+REVOKE EXECUTE ON FUNCTION
+    "public"."fn_events_near"(NUMERIC, NUMERIC, INTEGER)
+    , "public"."fn_events_near_place"(INTEGER, INTEGER)
+    , "public"."fn_events_near_home"(INTEGER)
+FROM "anon";
