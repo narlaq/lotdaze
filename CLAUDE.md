@@ -16,6 +16,12 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
 - **Every new rule gets an assertion** in `supabase/tests/scenario_test.sql` (`pg_temp.expect`).
 - Keep all project context in this repo (this file + README) so any Claude session can pick it up.
 
+## SQL style
+**All new SQL follows Lucas's NPB style guide, adapted for Postgres — see docs/sql-style.md.** Quoted
+identifiers everywhere, UPPERCASE keywords, clause keywords at column 0, leading commas, no `AS`, no
+single-letter aliases, `CAST ( x AS T )` not `::`, semicolons. Applies to migrations, tests, docs and
+anything handed to Lucas to run. Migrations 001–019 predate it and are never edited.
+
 ## Conventions (match Rec'd It)
 - UUID PKs; `fn_touch_updated_at` + `fn_audit_row('<pk>')` triggers on consequential tables.
 - Enums for system states; lookup tables (`event_type`, `riding_style`) for vocabulary users extend.
