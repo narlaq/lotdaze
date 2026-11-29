@@ -313,9 +313,9 @@ isOneToOne: false
                   ]
                 },"event": {
                   Row: {
-                    "area_place_id": number | null,"capacity": number | null,"chat_hide_after_days": number,"cover_url": string | null,"created_at": string,"created_by": string,"description": string | null,"ends_at": string | null,"event_id": string,"event_type_id": number,"general_area": string,"host_org_id": string | null,"host_rider_id": string | null,"house_rules": string | null,"location_requires_rsvp": boolean,"location_reveal_at": string | null,"rsvp_closes_at": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"],"fn_event_chat_times": Record<string, unknown> | null
+                    "area_place_id": number | null,"capacity": number | null,"chat_hide_after_days": number,"cover_url": string | null,"created_at": string,"created_by": string,"description": string | null,"ends_at": string | null,"event_id": string,"event_type_id": number,"general_area": string,"host_org_id": string | null,"host_rider_id": string | null,"house_rules": string | null,"location_requires_rsvp": boolean,"location_reveal_at": string | null,"rsvp_closes_at": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
                   }
-                  ComputedFields: "fn_event_chat_times"
+                  ComputedFields: never
                   Insert: {
                     "area_place_id"?: number | null,"capacity"?: number | null,"chat_hide_after_days"?: number,"cover_url"?: string | null,"created_at"?: string,"created_by": string,"description"?: string | null,"ends_at"?: string | null,"event_id"?: string,"event_type_id": number,"general_area": string,"host_org_id"?: string | null,"host_rider_id"?: string | null,"house_rules"?: string | null,"location_requires_rsvp"?: boolean,"location_reveal_at"?: string | null,"rsvp_closes_at"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
@@ -1737,23 +1737,8 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
-"fn_are_friends":
-{ Args: { "p_a": string,"p_b": string }; Returns: boolean
-                           },
 "fn_block_rider":
 { Args: { "p_other": string }; Returns: undefined
-                           },
-"fn_can_manage_event":
-{ Args: { "p_event": string,"p_rider": string }; Returns: boolean
-                           },
-"fn_can_see_conversation":
-{ Args: { "p_conv": string,"p_rider": string }; Returns: boolean
-                           },
-"fn_can_see_event":
-{ Args: { "p_event": string,"p_rider": string }; Returns: boolean
-                           },
-"fn_can_see_location":
-{ Args: { "p_event": string,"p_rider": string }; Returns: boolean
                            },
 "fn_check_in":
 { Args: { "p_event": string }; Returns: {
@@ -1852,15 +1837,6 @@ isOneToOne: false
 "fn_delete_message":
 { Args: { "p_message": string }; Returns: undefined
                            },
-"fn_event_chat_times":
-{ Args: { "e": Omit<Database["public"]['Tables']["event"]['Row'], Database["public"]['Tables']["event"]['ComputedFields']> }; Returns: Record<string, unknown>
-                           },
-"fn_event_flags":
-{ Args: { "p_event": string }; Returns: Record<string, unknown>
-                           },
-"fn_event_permission_status":
-{ Args: { "p_event": string }; Returns: string
-                           },
 "fn_events_near":
 { Args: { "p_lat": number,"p_lng": number,"p_miles"?: number }; Returns: {
               "area_label": string,"card": Json,"distance_miles": number,"event_id": string
@@ -1930,18 +1906,6 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"fn_is_blocked":
-{ Args: { "p_a": string,"p_b": string }; Returns: boolean
-                           },
-"fn_is_conv_member":
-{ Args: { "p_conv": string,"p_rider": string }; Returns: boolean
-                           },
-"fn_is_org_admin":
-{ Args: { "p_org": string,"p_rider": string }; Returns: boolean
-                           },
-"fn_is_staff":
-{ Args: { "p_rider": string,"p_role"?: Database["public"]['Enums']["staff_role"] }; Returns: boolean
-                           },
 "fn_join_org":
 { Args: { "p_org": string }; Returns: {
               "created_at": string,
@@ -1966,21 +1930,6 @@ isOneToOne: false
                            },
 "fn_mark_read":
 { Args: { "p_conv": string }; Returns: undefined
-                           },
-"fn_me":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
-"fn_member_status":
-{ Args: { "p_org": string,"p_rider": string }; Returns: Database["public"]['Enums']["member_status"]
-                           },
-"fn_miles":
-{ Args: { "lat1": number,"lat2": number,"lng1": number,"lng2": number }; Returns: number
-                           },
-"fn_org_is_listed":
-{ Args: { "p_org": string }; Returns: boolean
-                           },
-"fn_org_role":
-{ Args: { "p_org": string,"p_rider": string }; Returns: Database["public"]['Enums']["org_role"]
                            },
 "fn_pbs_answer_migration":
 { Args: { "p_confirm": boolean,"p_migration": string }; Returns: undefined
@@ -2061,9 +2010,6 @@ isOneToOne: false
 "fn_pbs_witness":
 { Args: { "p_award": string,"p_statement"?: string }; Returns: undefined
                            },
-"fn_permission_status_internal":
-{ Args: { "p_event": string }; Returns: string
-                           },
 "fn_post_event_update":
 { Args: { "p_body": string,"p_event": string,"p_kind"?: string }; Returns: {
               "body": string,
@@ -2079,9 +2025,6 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"fn_promote_waitlist":
-{ Args: { "p_event": string }; Returns: undefined
-                           },
 "fn_public_stats":
 { Args: { "p_area"?: string,"p_from"?: string,"p_to"?: string }; Returns: {
               "area": string,"checked_in_on_app": number,"events": number,"fixed_spot_events": number,"headcount": number,"incident_free_events": number,"incidents": number,"left_clean_pct": number,"month": string,"officials_coordinated_pct": number,"permission_confirmed_pct": number,"police_contacts": Json,"ride_outs": number
@@ -2129,9 +2072,6 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"fn_require_me":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
 "fn_respond_connection":
 { Args: { "p_accept": boolean,"p_other": string }; Returns: {
               "blocked_by": string | null,
@@ -2209,13 +2149,13 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_revoke_event_invite":
+{ Args: { "p_invite": string }; Returns: undefined
+                           },
 "fn_rider_propers":
 { Args: { "p_rider": string }; Returns: {
               "accomplishment": string,"accomplishment_code": string,"holder_code": string,"kind": string,"season_label": string,"serial": string,"stamped_at": string,"vibe": string
             }[]
-                           },
-"fn_run_chat_lifecycle":
-{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "fn_search_places":
 { Args: { "p_limit"?: number,"p_query": string,"p_state"?: string }; Returns: {
@@ -2267,9 +2207,6 @@ isOneToOne: false
                            },
 "fn_set_org_stats_sharing":
 { Args: { "p_org": string,"p_share": boolean }; Returns: undefined
-                           },
-"fn_setting":
-{ Args: { "p_key": string }; Returns: Json
                            },
 "fn_start_dm":
 { Args: { "p_other": string }; Returns: {

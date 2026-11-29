@@ -166,6 +166,57 @@ export function useCreateEvent() {
   })
 }
 
+// ---------- Invites ----------
+// Who's been invited to an event. RLS shows the host side every invite; a guest sees only their own.
+export type EventInvite = Tables<'event_invite'> & { label: string; kind: 'rider' | 'crew' }
+
+export function useEventInvites(eventId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['invites', eventId],
+    enabled,
+    queryFn: async () => {
+      const rows = ok(await supabase.from('event_invite').select('*').eq('event_id', eventId)
+        .neq('status', 'revoked').order('created_at'))
+      const riderIds = rows.flatMap((r) => (r.invited_rider_id ? [r.invited_rider_id] : []))
+      const orgIds = rows.flatMap((r) => (r.invited_org_id ? [r.invited_org_id] : []))
+      const riders = riderIds.length ? ok(await supabase.from('rider').select('rider_id, handle').in('rider_id', riderIds)) : []
+      const orgs = orgIds.length ? ok(await supabase.from('org').select('org_id, name').in('org_id', orgIds)) : []
+      const handle = new Map(riders.map((r) => [r.rider_id, r.handle as string]))
+      const name = new Map(orgs.map((o) => [o.org_id, o.name]))
+      return rows.map((r): EventInvite => r.invited_rider_id
+        ? { ...r, kind: 'rider', label: handle.get(r.invited_rider_id) ?? 'rider' }
+        : { ...r, kind: 'crew', label: name.get(r.invited_org_id!) ?? 'crew' })
+    }
+  })
+}
+
+/** Invite one rider (by exact handle) or one crew you admin. The database decides who may invite. */
+export function useInvite() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; handle?: string; orgId?: string }) => {
+      let riderId: string | undefined
+      if (v.handle) {
+        const h = v.handle.trim().replace(/^@/, '')
+        const r = maybe(await supabase.from('rider').select('rider_id').eq('handle', h).maybeSingle())
+        if (!r) throw new Error(`No rider called @${h}`)
+        riderId = r.rider_id
+      }
+      return ok(await supabase.rpc('fn_invite_to_event', { p_event: v.eventId, p_rider: riderId, p_org: v.orgId }))
+    },
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['invites', v.eventId] })
+  })
+}
+
+export function useRevokeInvite() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; inviteId: string }) =>
+      ok(await supabase.rpc('fn_revoke_event_invite', { p_invite: v.inviteId })),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['invites', v.eventId] })
+  })
+}
+
 export function useEventTypes() {
   return useQuery({
     queryKey: ['event_types'],

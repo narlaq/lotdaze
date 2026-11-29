@@ -19,8 +19,12 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
 ## Conventions (match Rec'd It)
 - UUID PKs; `fn_touch_updated_at` + `fn_audit_row('<pk>')` triggers on consequential tables.
 - Enums for system states; lookup tables (`event_type`, `riding_style`) for vocabulary users extend.
-- Workflow functions: `SECURITY DEFINER SET search_path = public`, caller resolved with
+- Workflow functions: `SECURITY DEFINER SET search_path = public, private`, caller resolved with
   `fn_require_me()` from `auth.uid()` — never accept "act as rider X" from the client.
+- **Two schemas for functions.** `public` = the API (anything the app calls with `supabase.rpc`).
+  `private` = internal helpers (fn_me, fn_are_friends, fn_can_see_event, triggers, jobs…). The Data API
+  only exposes `public`, so helpers in `private` can be used by RLS policies but can't be called as
+  RPCs. New helper → create it in `private`; new app-facing function → `public` + explicit GRANT.
 - RLS on every table, policies `TO authenticated` only. Policy helpers are SECURITY DEFINER to avoid
   policy recursion (org ↔ org_member recursed once — use `fn_member_status` / `fn_org_is_listed`).
 - Views use `security_invoker = true` so the caller's RLS applies.
@@ -28,14 +32,17 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
   auto-grant anon/authenticated on new tables/views/functions in `public`. Every new object the app
   uses needs its GRANT in the same migration (pattern: `012_api_grants.sql`). CI mirrors these strict
   defaults (`ci_bootstrap.sql`), so a missing grant fails the scenario test. Never grant tables to anon.
-- Known follow-up: RLS helper functions (fn_are_friends, fn_org_role, …) need EXECUTE for
-  `authenticated` because policies call them, which also makes them callable as RPCs. Moving them to
-  a non-exposed schema would close that.
+- Reserved names: rider handles and crew slugs that read like staff or the platform (admin, mod,
+  staff, support, official, lotdaze, boltstack… incl. look-alikes like `l0t.daze`) are refused by
+  `private.fn_tr_reserved_name`. Staff accounts get their names from the SQL editor, which skips it.
 
 ## Privacy is a core feature, not a nice-to-have
 Street stunting is illegal in most places; broadcasting meet locations draws attention.
-Defaults: events `friends` visibility; exact spot in `event_location` with its own rule
-(reveal time, optional RSVP-required); blocks hide everything both ways; profiles store handles and
+Defaults: events are **invite-only** with the spot behind an RSVP (013). The host opens them up on
+purpose: Limited (friends / crew) or Public. Only the host side can invite to private/limited events;
+going guests can bring people only to public ones. A crew-hosted invite-only event is hidden from crew
+members until the crew is invited. Exact spot in `event_location` with its own rule
+(reveal time, RSVP-required); blocks hide everything both ways; profiles store handles and
 city-level area only — no legal names, emails, phones, addresses. Keep it that way.
 
 ## Proper BoltStack (schema `pbs`) — handle with care
@@ -58,7 +65,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-11-28)
+## Status (2026-11-29)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -66,18 +73,19 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   hash-chained ledger, public verification); 009 proving-ground stats with opt-out;
   010/011 near-me search (town-center area points, never the spot; device location rounded, never
   stored) + US places seed (GeoNames CC BY 4.0 — attribution required in the app).
-  Scenario test: 120 checks. 012 adds explicit API grants. CI + deploy pipeline (token needs Database: Read — see README).
+  012 adds explicit API grants. 013 moves helpers to `private`, private-by-default events, invite
+  revoke, reserved names. Scenario test: 138 checks. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
   sticker-bombed garage adopted.
 - Web app (alpha): `apps/web` — React 19 + TS + Vite + TanStack Query + supabase-js, PWA. Screens:
   sign in (code + link), welcome (handle, 18+, terms, home city), home (near/range feed, inline
   RSVP + house-rules ack), find-events-near, event (hidden/revealed spot, Navigate/Waze, decorum,
-  who's going), host (create event), messages + thread (realtime, @/# chips, no forward/copy,
+  who's going, invites), host (create event: Private/Limited/Public + spot rules), messages + thread (realtime, @/# chips, no forward/copy,
   report/delete), crews (list/create), me (home city, garage bikes, PBS count, theme, stats opt-out),
   about (credits). Plain CSS with tokens in `src/styles/app.css` (no Tailwind — easier to read).
   All DB calls in `src/lib/api.ts`; types generated by `apps/web/scripts/gen-types.sh`.
 - Not built yet in the app: garage photos/video (needs Storage buckets + policies), saved spots +
-  lot permission records UI, officials coordination UI, after-event report UI, invites, friends
+  lot permission records UI, officials coordination UI, after-event report UI, friends
   search/requests UI, crew pages/join flow, PBS logging/witness/stamp screens, notifications/push.
 - Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
   data file; decide which PBS partials show publicly; Supabase Storage buckets for garage media, permission docs

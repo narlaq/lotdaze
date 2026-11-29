@@ -1,5 +1,6 @@
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon, LockIcon, NavIcon, PinIcon } from '../components/Icons'
+import { Invites } from '../components/Invites'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
 import { useAttendees, useEvent } from '../lib/api'
@@ -10,6 +11,7 @@ export function EventPage() {
   const { id = '' } = useParams()
   const { data, isLoading, error } = useEvent(id)
   const people = useAttendees(id)
+  const [params] = useSearchParams()
 
   if (isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
   if (error) return <main className="page no-tabs"><p className="error">{errText(error)}</p></main>
@@ -29,6 +31,9 @@ export function EventPage() {
   const revealFuture = card.location_reveal_at && new Date(card.location_reveal_at) > new Date()
   const inChat = card.i_can_manage || card.my_response === 'going' || card.my_response === 'maybe'
   const permission = decorum?.permission_status
+  const canInvite = card.i_can_manage || (card.visibility === 'public' && card.my_response === 'going')
+  const who = { invite_only: ['Private', 'Invite only', 'ok'], friends: ['Limited', card.host_org_id ? 'Friends + crew' : 'Friends', ''],
+                org: ['Limited', 'Crew only', ''], public: ['Public', 'Anyone on LotDaze', 'warn'] }[card.visibility ?? 'invite_only']
 
   return (
     <main className="page no-tabs">
@@ -43,6 +48,7 @@ export function EventPage() {
           {fmtDayTime(card.starts_at!)}{card.ends_at ? ` – ${fmtTime(card.ends_at)}` : ''}
         </p>
         <p className="small muted" style={{ margin: 0 }}>Hosted by <b style={{ color: 'var(--ink)' }}>{card.host_org_name ?? card.host_handle}</b> · {card.general_area}</p>
+        {who && <p className="small" style={{ margin: '6px 0 0' }}><span className={`badge ${who[2]}`}>{who[0]}</span> <span className="muted">{who[1]}</span></p>}
       </div>
       {card.status === 'canceled' && <p className="error">This event was canceled.</p>}
       {card.description && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{card.description}</p>}
@@ -100,6 +106,9 @@ export function EventPage() {
           </div>
         </div>
       </section>
+
+      {canInvite && <Invites eventId={id} isHost={!!card.i_can_manage} visibility={card.visibility}
+        startOpen={!!card.i_can_manage && params.get('invite') === '1'} />}
 
       <RsvpControl eventId={id} current={card.my_response} houseRules={card.house_rules}
         acknowledged={decorum?.i_acknowledged_rules} disabled={card.status === 'canceled'} />
