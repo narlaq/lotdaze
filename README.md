@@ -171,6 +171,40 @@ installed app on a phone, where links tend to open in the wrong browser); the li
    `supabase.auth.verifyOtp({ email, token: code, type: 'email' })`. Then call
    `fn_create_profile` the first time (18+ and terms checkboxes).
 
+## Granting staff (platform admin, moderators, Proper BoltStack admin/stampers)
+
+Staff roles are granted **by hand in the Supabase SQL Editor, keyed by the account's email** — never in
+a migration. This repo is public: emails, and which handle is an admin, don't belong in it. Every grant
+is still recorded (`audit_log` for `platform_staff`, the hash-chained `pbs.ledger` for `pbs.staff`).
+
+The account must have finished sign-up (picked a handle) first. Check, then grant:
+
+```sql
+-- 1. Find the accounts (both should come back)
+SELECT u.email, r.handle, r.rider_id
+FROM auth.users u JOIN public.rider r ON r.auth_subject = u.id
+WHERE lower(u.email) IN ('admin@example.com', 'staff@example.com');
+
+-- 2. Grant. Roles: platform_staff = app_admin | moderator;  pbs.staff = pbs_admin | stamper
+INSERT INTO public.platform_staff (rider_id, role)
+SELECT r.rider_id, 'app_admin' FROM auth.users u JOIN public.rider r ON r.auth_subject = u.id
+WHERE lower(u.email) = 'admin@example.com'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO pbs.staff (rider_id, role)
+SELECT r.rider_id, 'pbs_admin' FROM auth.users u JOIN public.rider r ON r.auth_subject = u.id
+WHERE lower(u.email) = 'admin@example.com'
+ON CONFLICT (rider_id, role) DO UPDATE SET revoked_at = NULL;
+
+-- 3. Check who holds what
+SELECT r.handle, s.role::text AS role, 'platform' AS area FROM public.platform_staff s JOIN public.rider r USING (rider_id)
+UNION ALL
+SELECT r.handle, s.role::text, 'pbs' FROM pbs.staff s JOIN public.rider r USING (rider_id) WHERE s.revoked_at IS NULL;
+```
+
+Once a PBS admin exists, more stampers can be granted with `fn_pbs_grant_role` (no screen for it yet).
+To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs.staff SET revoked_at = now() WHERE …`.
+
 ## Next up
 
 - Import the real Proper BoltStack catalog from the PBS site's data file

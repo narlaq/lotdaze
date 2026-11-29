@@ -57,7 +57,8 @@ city-level area only — no legal names, emails, phones, addresses. Keep it that
   challenge -> void, never by editing.
 - Every pbs insert/update is hash-chained in `pbs.ledger`. `fn_pbs_verify_ledger()` must stay `ok`.
 - Witness and stamper are different functions and must differ from the holder.
-- First PBS admin is granted by hand once: `INSERT INTO pbs.staff (rider_id, role) ... 'pbs_admin'`.
+- Staff (platform admin/moderator, PBS admin/stamper) are granted by hand in the SQL Editor by email —
+  see README "Granting staff". **The repo is public: never commit emails or which handle is staff.**
 
 ## Tunable rules
 All live in `app_setting` (app) and `pbs.setting` (Proper BoltStack) — table in docs/concept.md.
