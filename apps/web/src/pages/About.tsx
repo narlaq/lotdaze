@@ -11,7 +11,7 @@ export function About() {
         <BackIcon size={18} />Back
       </button>
       <Title size="lg">About</Title>
-      <p style={{ margin: 0 }}><b>LotDaze</b> (working name) helps riders set up lot days, ride outs and wrench nights — and run them
+      <p style={{ margin: 0 }}><b>LotDaze</b> helps riders set up lot days, ride outs and wrench nights — and run them
         in a way that keeps lots open and gets the sport taken seriously. Alpha version {__APP_VERSION__}.</p>
 
       <h2 className="label">How we handle your stuff</h2>

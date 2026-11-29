@@ -3,7 +3,7 @@
 Meet-up coordination app for stunt riders and bike life (lot days, ride outs, shows, hang outs).
 **Read `docs/concept.md` first** — the why (a proving ground that stunt riding done right gets
 accepted, like skateboarding did), the four pillars, and the Proper BoltStack partnership.
-"LotDaze" is a placeholder name. Owner: Lucas (narlaq). Sister project: narlaq/Rec-d-It — same
+"LotDaze" is the adopted name (2026-11-29). Owner: Lucas (narlaq). Sister project: narlaq/Rec-d-It — same
 architecture and conventions; borrow from it freely (e.g. its messaging design for event chat).
 
 ## Ground rules
@@ -128,5 +128,5 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
 - Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
   data file; decide which PBS partials show publicly; Storage for permission docs; video later.
-- Name candidates: PullUp (favorite), Kickstand, RollCall, Twelve O'Clock, Clutch, Rev'd Up,
-  Wheelie Down?, LotDaze. Availability (App Store, domains, trademark) not yet checked.
+- Name: **LotDaze**, adopted 2026-11-29. A web search found no other app, brand, or social account
+  using it, and lotdaze.com looked unregistered. Not yet checked in the USPTO trademark database.

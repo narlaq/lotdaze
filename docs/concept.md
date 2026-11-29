@@ -1,6 +1,6 @@
 # LotDaze — Concept
 
-*Working name. Partnered with **Proper BoltStack** (PBS).*
+*Partnered with **Proper BoltStack** (PBS).*
 
 ## Why this exists
 

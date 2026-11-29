@@ -1,4 +1,4 @@
-# LotDaze *(working name)*
+# LotDaze
 
 *Meet-up coordination for stunt riders and bike life — lot days, ride outs, shows, hang outs.*
 
