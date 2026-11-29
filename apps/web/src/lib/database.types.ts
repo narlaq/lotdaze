@@ -227,6 +227,12 @@ isOneToOne: true
       foreignKeyName: "conversation_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: true
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "conversation_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -425,6 +431,12 @@ isOneToOne: false
       foreignKeyName: "event_checkin_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_checkin_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -493,6 +505,12 @@ isOneToOne: true
       foreignKeyName: "event_coordination_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: true
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_coordination_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -556,6 +574,12 @@ isOneToOne: false
       columns: ["event_id"]
 isOneToOne: false
       referencedRelation: "vw_event_turnout"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_invite_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
       referencedColumns: ["event_id"]
     },{
       foreignKeyName: "event_invite_event_id_fkey"
@@ -659,6 +683,12 @@ isOneToOne: true
       foreignKeyName: "event_location_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: true
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_location_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -710,6 +740,12 @@ isOneToOne: true
       columns: ["event_id"]
 isOneToOne: true
       referencedRelation: "vw_event_turnout"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_report_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
+      referencedRelation: "vw_my_hosted_events"
       referencedColumns: ["event_id"]
     },{
       foreignKeyName: "event_report_event_id_fkey"
@@ -801,6 +837,12 @@ isOneToOne: false
       foreignKeyName: "event_role_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_role_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -870,6 +912,12 @@ isOneToOne: false
       columns: ["event_id"]
 isOneToOne: false
       referencedRelation: "vw_event_turnout"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_rsvp_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
       referencedColumns: ["event_id"]
     },{
       foreignKeyName: "event_rsvp_event_id_fkey"
@@ -952,6 +1000,12 @@ isOneToOne: false
       columns: ["event_id"]
 isOneToOne: false
       referencedRelation: "vw_event_turnout"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_update_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
       referencedColumns: ["event_id"]
     },{
       foreignKeyName: "event_update_event_id_fkey"
@@ -1478,6 +1532,12 @@ isOneToOne: false
       foreignKeyName: "event_rsvp_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_rsvp_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -1614,6 +1674,12 @@ isOneToOne: true
       foreignKeyName: "conversation_event_id_fkey"
       columns: ["event_id"]
 isOneToOne: true
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "conversation_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: true
       referencedRelation: "vw_stats_events"
       referencedColumns: ["event_id"]
     },{
@@ -1634,6 +1700,44 @@ isOneToOne: true
 isOneToOne: true
       referencedRelation: "vw_my_orgs"
       referencedColumns: ["org_id"]
+    }
+                  ]
+                },"vw_my_hosted_events": {
+                  Row: {
+                    "address": string | null,"capacity": number | null,"cover_url": string | null,"created_at": string,"description": string | null,"ends_at": string | null,"event_id": string,"event_type": string,"event_type_code": string,"general_area": string,"going_count": number | null,"host_handle": string | null,"host_org_id": string | null,"host_org_name": string | null,"host_rider_id": string | null,"house_rules": string | null,"i_can_manage": boolean | null,"invite_count": number | null,"last_update_at": string | null,"latitude": number | null,"location_requires_rsvp": boolean,"location_reveal_at": string | null,"location_visible": boolean | null,"longitude": number | null,"maybe_count": number | null,"meet_notes": string | null,"my_response": Database["public"]['Enums']["rsvp_response"] | null,"place_name": string | null,"route_url": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"visibility": Database["public"]['Enums']["event_visibility"],"waitlist_count": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "event_host_org_id_fkey"
+      columns: ["host_org_id"]
+isOneToOne: false
+      referencedRelation: "org"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "event_host_org_id_fkey"
+      columns: ["host_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "event_host_rider_id_fkey"
+      columns: ["host_rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_host_rider_id_fkey"
+      columns: ["host_rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_host_rider_id_fkey"
+      columns: ["host_rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
     }
                   ]
                 },"vw_my_orgs": {
@@ -1836,6 +1940,9 @@ isOneToOne: false
       } },
 "fn_delete_message":
 { Args: { "p_message": string }; Returns: undefined
+                           },
+"fn_event_view_as":
+{ Args: { "p_at"?: string,"p_audience": string,"p_event": string }; Returns: Json
                            },
 "fn_events_near":
 { Args: { "p_lat": number,"p_lng": number,"p_miles"?: number }; Returns: {
@@ -2256,6 +2363,37 @@ isOneToOne: false
 "fn_unblock_rider":
 { Args: { "p_other": string }; Returns: undefined
                            },
+"fn_update_event":
+{ Args: { "p_changes": Json,"p_event": string }; Returns: {
+              "area_place_id": number | null,
+"capacity": number | null,
+"chat_hide_after_days": number,
+"cover_url": string | null,
+"created_at": string,
+"created_by": string,
+"description": string | null,
+"ends_at": string | null,
+"event_id": string,
+"event_type_id": number,
+"general_area": string,
+"host_org_id": string | null,
+"host_rider_id": string | null,
+"house_rules": string | null,
+"location_requires_rsvp": boolean,
+"location_reveal_at": string | null,
+"rsvp_closes_at": string | null,
+"starts_at": string,
+"status": Database["public"]['Enums']["event_status"],
+"title": string,
+"updated_at": string,
+"visibility": Database["public"]['Enums']["event_visibility"]
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "event"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "show_limit":
 { Args: Record<PropertyKey, never>; Returns: number
                            },

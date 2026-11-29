@@ -17,6 +17,9 @@ import { Messages } from './pages/Messages'
 import { Near } from './pages/Near'
 import { SignIn } from './pages/SignIn'
 import { EventThread, ThreadRoute } from './pages/Thread'
+import { EditEvent } from './pages/EditEvent'
+import { Hosting } from './pages/Hosting'
+import { Manage } from './pages/Manage'
 import { Welcome } from './pages/Welcome'
 
 function useSession() {
@@ -41,6 +44,9 @@ function Shell() {
         <Route path="/host" element={<Host />} />
         <Route path="/e/:id" element={<EventPage />} />
         <Route path="/e/:id/chat" element={<EventThread />} />
+        <Route path="/e/:id/manage" element={<Manage />} />
+        <Route path="/e/:id/edit" element={<EditEvent />} />
+        <Route path="/hosting" element={<Hosting />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/messages/:id" element={<ThreadRoute />} />
         <Route path="/crews" element={<Crews />} />

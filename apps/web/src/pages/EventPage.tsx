@@ -3,15 +3,29 @@ import { BackIcon, ChatIcon, LockIcon, NavIcon, PinIcon } from '../components/Ic
 import { Invites } from '../components/Invites'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
-import { useAttendees, useEvent } from '../lib/api'
-import { errText, fmtDayTime, fmtTime, initials } from '../lib/format'
+import { useAttendees, useEvent, useEventUpdates, useViewAs, type Audience } from '../lib/api'
+import { errText, fmtDayTime, fmtTime, fromNow, initials } from '../lib/format'
 import { detectPlatform, navigateUrl, wazeUrl } from '../lib/location'
 
 export function EventPage() {
   const { id = '' } = useParams()
   const { data, isLoading, error } = useEvent(id)
   const people = useAttendees(id)
-  const [params] = useSearchParams()
+  const updates = useEventUpdates(id)
+  const [params, setParams] = useSearchParams()
+
+  // Host preview ("view as"): ?as=stranger|friend|crew|invited|going & at=now|reveal|start
+  const isHost = !!data?.card.i_can_manage
+  const as = isHost ? (params.get('as') as Audience | null) : null
+  const atKey = params.get('at') ?? 'now'
+  const atIso = atKey === 'reveal' ? data?.card.location_reveal_at ?? undefined
+    : atKey === 'start' ? data?.card.starts_at ?? undefined : undefined
+  const view = useViewAs(id, as, atIso)
+  const setView = (k: 'as' | 'at', v: string | null) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set(k, v); else { next.delete('as'); next.delete('at') }
+    setParams(next, { replace: true })
+  }
 
   if (isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
   if (error) return <main className="page no-tabs"><p className="error">{errText(error)}</p></main>
@@ -24,19 +38,65 @@ export function EventPage() {
     </main>
   )
 
-  const { card, decorum, requiresRsvp } = data
+  const { decorum, requiresRsvp } = data
+  // In preview, show what that made-up rider would get: the database decided (fn_event_view_as).
+  const v = as ? view.data : undefined
+  const card = !v ? data.card : {
+    ...data.card, i_can_manage: false, my_response: v.rsvp,
+    location_visible: v.sees_spot,
+    ...(v.sees_spot ? {} : { place_name: null, address: null, latitude: null, longitude: null, meet_notes: null, route_url: null })
+  }
+  const banner = as && (
+    <section className="card stack" aria-label="View as" style={{ borderColor: 'var(--paint)', borderWidth: 2 }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <b>Viewing as…</b>
+        <button className="link-btn small" onClick={() => setView('as', null)}>Exit preview</button>
+      </div>
+      <div className="badges">
+        {([['stranger', 'Anyone'], ['friend', 'A friend'], ...(data.card.host_org_id ? [['crew', 'Crew member']] : []),
+           ['invited', 'Invited'], ['going', 'Going']] as [Audience, string][]).map(([k, l]) => (
+          <button key={k} className="chip" style={{ minHeight: 34, border: 0, cursor: 'pointer', ...(as === k ? { background: 'var(--ink)', color: 'var(--ground)' } : {}) }}
+            aria-pressed={as === k} onClick={() => setView('as', k)}>{l}</button>
+        ))}
+      </div>
+      <div className="seg" role="group" aria-label="When">
+        <button aria-pressed={atKey === 'now'} onClick={() => setView('at', 'now')}>Right now</button>
+        <button aria-pressed={atKey === 'reveal'} disabled={!data.card.location_reveal_at} onClick={() => setView('at', 'reveal')}>At spot drop</button>
+        <button aria-pressed={atKey === 'start'} onClick={() => setView('at', 'start')}>Roll-out time</button>
+      </div>
+      {v && <span className="small row" style={{ gap: 8 }}>
+        <span className={`badge ${v.sees_spot ? 'ok' : v.sees_event ? 'warn' : 'bad'}`}>{v.sees_spot ? 'Event + spot' : v.sees_event ? 'Event only' : 'Nothing'}</span>
+        <span className="grow">{v.reason}</span></span>}
+      {view.error && <p className="error" style={{ margin: 0 }}>{errText(view.error)}</p>}
+    </section>
+  )
+  if (v && !v.sees_event) return (
+    <main className="page no-tabs">
+      {banner}
+      <EmptyState scrawl="nope" title="Event not found">
+        <p className="muted small">This is all they’d get — the event doesn’t exist for them.</p>
+      </EmptyState>
+    </main>
+  )
   const target = { lat: card.latitude, lng: card.longitude, label: card.place_name, address: card.address }
   const nav = navigateUrl(target, detectPlatform())
   const waze = wazeUrl(target)
   const revealFuture = card.location_reveal_at && new Date(card.location_reveal_at) > new Date()
   const inChat = card.i_can_manage || card.my_response === 'going' || card.my_response === 'maybe'
   const permission = decorum?.permission_status
-  const canInvite = card.i_can_manage || (card.visibility === 'public' && card.my_response === 'going')
+  const canInvite = !as && !card.i_can_manage && card.visibility === 'public' && card.my_response === 'going'
   const who = { invite_only: ['Private', 'Invite only', 'ok'], friends: ['Limited', card.host_org_id ? 'Friends + crew' : 'Friends', ''],
                 org: ['Limited', 'Crew only', ''], public: ['Public', 'Anyone on LotDaze', 'warn'] }[card.visibility ?? 'invite_only']
 
   return (
     <main className="page no-tabs">
+      {banner}
+      {isHost && !as && (
+        <div className="row">
+          <Link to={`/e/${id}/manage`} className="btn ink grow">Manage</Link>
+          <Link to={`/e/${id}?as=stranger`} className="btn grow">View as…</Link>
+        </div>
+      )}
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <Link to="/" className="row" style={{ textDecoration: 'none', fontWeight: 700, minHeight: 44 }}><BackIcon size={18} />Home</Link>
         <TypeSticker code={card.event_type_code} name={card.event_type} />
@@ -102,16 +162,28 @@ export function EventPage() {
           <div className="grow small">
             <b>House rules</b>
             <div className="muted" style={{ whiteSpace: 'pre-wrap' }}>{card.house_rules?.trim() || 'Respect the spot, the people, and the neighbors.'}</div>
-            {decorum?.i_acknowledged_rules && <div style={{ color: 'var(--go)', fontWeight: 800, marginTop: 4 }}>✓ You acknowledged these</div>}
+            {decorum?.i_acknowledged_rules && !as && <div style={{ color: 'var(--go)', fontWeight: 800, marginTop: 4 }}>✓ You acknowledged these</div>}
           </div>
         </div>
       </section>
 
-      {canInvite && <Invites eventId={id} isHost={!!card.i_can_manage} visibility={card.visibility}
-        startOpen={!!card.i_can_manage && params.get('invite') === '1'} />}
+      {canInvite && <Invites eventId={id} isHost={false} visibility={card.visibility} />}
+
+      {(updates.data ?? []).length > 0 && (
+        <section className="card stack" aria-label="Updates from the host">
+          <b>From the host</b>
+          {(updates.data ?? []).slice(0, 3).map((u) => (
+            <div key={u.event_update_id} className="small">
+              <span className={`badge ${u.update_kind === 'canceled' ? 'bad' : u.update_kind === 'info' ? '' : 'warn'}`}>{u.update_kind.replace('_', ' ')}</span>
+              <span className="muted"> {fromNow(u.created_at)}</span>
+              <div style={{ whiteSpace: 'pre-wrap', marginTop: 2 }}>{u.body}</div>
+            </div>
+          ))}
+        </section>
+      )}
 
       <RsvpControl eventId={id} current={card.my_response} houseRules={card.house_rules}
-        acknowledged={decorum?.i_acknowledged_rules} disabled={card.status === 'canceled'} />
+        acknowledged={decorum?.i_acknowledged_rules} disabled={card.status === 'canceled' || !!as} />
 
       <section aria-label="Who's going">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -127,7 +199,7 @@ export function EventPage() {
         ))}
       </section>
 
-      {inChat && <Link to={`/e/${id}/chat`} className="btn ink block"><ChatIcon size={18} />Event chat</Link>}
+      {inChat && !as && <Link to={`/e/${id}/chat`} className="btn ink block"><ChatIcon size={18} />Event chat</Link>}
     </main>
   )
 }

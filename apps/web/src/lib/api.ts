@@ -3,6 +3,7 @@
 // read this file top to bottom and see exactly what the app asks Postgres for.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, type EventCard, type RsvpResponse, type Tables } from './supabase'
+import type { Json } from './database.types'
 
 /** Throw database errors so React Query (and our screens) can show them. */
 function ok<T>(r: { data: T; error: unknown }): NonNullable<T> {
@@ -163,6 +164,75 @@ export function useCreateEvent() {
       return e
     },
     onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+// ---------- Hosting: list, edit, updates, view-as ----------
+/** Every event I can manage — drafts, upcoming and past. */
+export const useHostedEvents = () =>
+  useQuery({
+    queryKey: ['hosted'],
+    queryFn: async () => ok(await supabase.from('vw_my_hosted_events').select('*').order('starts_at', { ascending: true }))
+  })
+
+export const useHostedEvent = (id: string) =>
+  useQuery({
+    queryKey: ['hosted', id],
+    queryFn: async () => maybe(await supabase.from('vw_my_hosted_events').select('*').eq('event_id', id).maybeSingle())
+  })
+
+/** The raw event + spot, for the edit form (hosts can read both). */
+export function useEventForEdit(id: string) {
+  return useQuery({
+    queryKey: ['event-edit', id],
+    queryFn: async () => {
+      const event = ok(await supabase.from('event').select('*, event_type(code)').eq('event_id', id).single())
+      const location = maybe(await supabase.from('event_location').select('*').eq('event_id', id).maybeSingle())
+      return { event, location }
+    }
+  })
+}
+
+/**
+ * Save edits. `changes` holds only what changed, e.g. { title: 'New name', ends_at: null }.
+ * The database (fn_update_event) tells attendees about time/spot changes, keeps current
+ * guests when you tighten who can see it, and promotes the waitlist if you raise the cap.
+ */
+export function useUpdateEvent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; changes: Record<string, unknown> }) =>
+      ok(await supabase.rpc('fn_update_event', { p_event: v.eventId, p_changes: v.changes as Json })),
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+export function useEventUpdates(eventId: string) {
+  return useQuery({
+    queryKey: ['event-updates', eventId],
+    queryFn: async () => ok(await supabase.from('event_update').select('*').eq('event_id', eventId).order('created_at', { ascending: false }))
+  })
+}
+
+/** Post a note to everyone who can see the event. kind 'canceled' also cancels it. */
+export function usePostEventUpdate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; body: string; kind: 'info' | 'heads_up' | 'canceled' }) =>
+      ok(await supabase.rpc('fn_post_event_update', { p_event: v.eventId, p_body: v.body, p_kind: v.kind })),
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+export type Audience = 'stranger' | 'friend' | 'crew' | 'invited' | 'going'
+export type ViewAs = { audience: Audience; at: string; rsvp: 'going' | null; sees_event: boolean; sees_spot: boolean; reason: string }
+
+/** Host preview: what a made-up rider of this kind would see, now or at a given time. */
+export function useViewAs(eventId: string, audience: Audience | null, at?: string) {
+  return useQuery({
+    queryKey: ['view-as', eventId, audience, at],
+    enabled: !!audience,
+    queryFn: async () => ok(await supabase.rpc('fn_event_view_as', { p_event: eventId, p_audience: audience!, p_at: at })) as unknown as ViewAs
   })
 }
 

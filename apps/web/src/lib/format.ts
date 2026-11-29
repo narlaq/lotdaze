@@ -19,3 +19,23 @@ export function errText(e: unknown) {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
   return 'Something went wrong'
 }
+
+const rel = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+/** "in 3 days", "tomorrow", "2 hours ago" — for countdowns on the host page. */
+export function fromNow(iso: string, now = new Date()) {
+  const mins = Math.round((new Date(iso).getTime() - now.getTime()) / 60000)
+  const abs = Math.abs(mins)
+  if (abs < 60) return rel.format(mins, 'minute')
+  if (abs < 60 * 36) return rel.format(Math.round(mins / 60), 'hour')
+  return rel.format(Math.round(mins / 1440), 'day')
+}
+
+/** ISO time → "2026-12-06T13:00" for <input type="datetime-local">, in the phone's own time zone. */
+export function toLocalInput(iso: string | Date | null | undefined) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+/** The other way: datetime-local string → ISO (undefined when empty). */
+export const fromLocalInput = (local: string) => (local ? new Date(local).toISOString() : undefined)
