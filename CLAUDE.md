@@ -76,7 +76,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   012 adds explicit API grants. 013 moves helpers to `private`, private-by-default events, invite
   revoke, reserved names. 014: one access rule (`private.fn_event_access`) behind RLS *and* the host's
   "view as" preview; `fn_update_event` (only way to edit; posts time/spot-change notes, keeps current
-  guests when visibility tightens, promotes waitlist); `vw_my_hosted_events`. Scenario test: 152 checks. CI + deploy pipeline (token needs Database: Read — see README).
+  guests when visibility tightens, promotes waitlist); `vw_my_hosted_events`. Scenario test: 153 checks. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
   sticker-bombed garage adopted.
 - Web app (alpha): `apps/web` — React 19 + TS + Vite + TanStack Query + supabase-js, PWA. Screens:
