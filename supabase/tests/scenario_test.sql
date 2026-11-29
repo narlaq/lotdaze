@@ -693,6 +693,62 @@ SELECT pg_temp.expect('riders still cannot run the purge job',
 SET ROLE authenticated;
 
 -- =============================================================================
+-- 19. EDITING + VIEW AS (014)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+-- View as: made-up audiences, answered by the same rule RLS uses.
+SELECT pg_temp.expect('view as stranger: invite-only event is hidden',
+    fn_event_view_as((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'stranger') ->> 'reason',
+    'Invite only — they aren''t invited');
+SELECT pg_temp.expect('view as a friend: still hidden (invite only)',
+    (fn_event_view_as((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'friend') ->> 'sees_event')::boolean, false);
+SELECT pg_temp.expect('view as invited: sees the event, not the spot',
+    fn_event_view_as((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'invited') - 'at' - 'audience',
+    '{"rsvp": null, "reason": "Spot hidden until they RSVP going or maybe", "sees_spot": false, "sees_event": true}'::jsonb);
+SELECT pg_temp.expect('view as going: sees the spot',
+    (fn_event_view_as((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'going') ->> 'sees_spot')::boolean, true);
+
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'),
+    jsonb_build_object('location_reveal_at', now() + interval '1 day'));
+SELECT pg_temp.expect('view as going, now: spot waits for the reveal',
+    (fn_event_view_as((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'going') ->> 'sees_spot')::boolean, false);
+SELECT pg_temp.expect('view as going, after the reveal time: spot shows',
+    (fn_event_view_as((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'going', now() + interval '25 hours') ->> 'sees_spot')::boolean, true);
+SELECT pg_temp.expect('a host''s list has their events (drafts and all)',
+    (SELECT count(*) FROM vw_my_hosted_events WHERE title IN ('Quiet Lot Day', 'Open Bike Night')), 2::bigint);
+
+-- Editing: only through fn_update_event, with the side effects.
+SELECT pg_temp.expect_error('hosts can''t edit event rows directly any more',
+    $q$UPDATE event SET title = 'Sneaky' WHERE title = 'Open Bike Night'$q$, 'permission denied');
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Open Bike Night'),
+    jsonb_build_object('starts_at', now() + interval '5 days', 'place_name', 'Back of the Meijer', 'address', '1 Main St'));
+SELECT pg_temp.expect('time change posts an update for attendees',
+    (SELECT count(*) FROM event_update u JOIN event e USING (event_id)
+      WHERE e.title = 'Open Bike Night' AND u.update_kind = 'time_change'), 1::bigint);
+SELECT pg_temp.expect('spot change posts an update, without the spot in it',
+    (SELECT body NOT LIKE '%Meijer%' FROM event_update u JOIN event e USING (event_id)
+      WHERE e.title = 'Open Bike Night' AND u.update_kind = 'location_change'), true);
+
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Open Bike Night'),
+    '{"visibility": "invite_only"}'::jsonb);
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('tightening to invite-only keeps riders who were already going',
+    (SELECT place_name FROM vw_upcoming_events WHERE title = 'Open Bike Night'), 'Back of the Meijer');
+SELECT pg_temp.expect_error('guests can''t edit the event',
+    format('SELECT fn_update_event(%L, %L)', (SELECT event_id FROM event WHERE title = 'Open Bike Night'), '{"title":"Mine now"}'),
+    'not found');
+SELECT pg_temp.expect_error('guests can''t use view-as',
+    format('SELECT fn_event_view_as(%L, %L)', (SELECT event_id FROM event WHERE title = 'Open Bike Night'), 'stranger'),
+    'not found');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect('a stranger no longer sees it after it went invite-only',
+    (SELECT count(*) FROM vw_upcoming_events WHERE title = 'Open Bike Night'), 0::bigint);
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('crew-only still needs a crew host when editing',
+    format('SELECT fn_update_event(%L, %L)', (SELECT event_id FROM event WHERE title = 'Open Bike Night'), '{"visibility":"org"}'),
+    'hosted as a crew');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

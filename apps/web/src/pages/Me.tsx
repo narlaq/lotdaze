@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PlacePicker } from '../components/PlacePicker'
 import { Title } from '../components/Street'
-import { useAddBike, useMe, useMyAwards, useMyBikes, useUpdateMe } from '../lib/api'
+import { useAddBike, useHostedEvents, useMe, useMyAwards, useMyBikes, useUpdateMe } from '../lib/api'
 import { errText, initials } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { useTheme, type ThemeMode } from '../lib/theme'
@@ -13,11 +13,13 @@ export function Me() {
   const bikes = useMyBikes(me?.rider_id)
   const addBike = useAddBike()
   const awards = useMyAwards()
+  const hosted = useHostedEvents()
   const { mode, setMode } = useTheme()
   const [editCity, setEditCity] = useState(false)
   const [bike, setBike] = useState({ make: '', model: '', year: '' })
   if (!me) return null
 
+  const upcomingHosted = (hosted.data ?? []).filter((e) => e.status === 'scheduled' && new Date(e.starts_at!) > new Date()).length
   const propers = (awards.data ?? []).filter((a) => a.stage === 'proper').length
   const pending = (awards.data ?? []).filter((a) => a.stage === 'witnessed' || a.stage === 'logged').length
 
@@ -32,6 +34,12 @@ export function Me() {
         </div>
       </section>
       {editCity && <PlacePicker label="Home city" onPick={(p) => { update.mutate({ home_place_id: p.place_id, home_area: p.label }); setEditCity(false) }} />}
+
+      <Link to="/hosting" className="card row" style={{ textDecoration: 'none' }} aria-label="Events you host">
+        <div className="grow"><b>Hosting</b>
+          <div className="small muted">{upcomingHosted ? `${upcomingHosted} coming up — edit, invite, post updates` : 'Events you host live here'}</div></div>
+        <span aria-hidden>›</span>
+      </Link>
 
       <section className="stack" aria-label="Garage">
         <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="label">Garage</h2><span className="tiny muted">Optional</span></div>

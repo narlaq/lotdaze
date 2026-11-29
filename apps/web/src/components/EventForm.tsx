@@ -1,0 +1,179 @@
+// The event form, shared by "Host something" (create) and "Edit event".
+// It only collects values; the page decides what to do with them (create, or send just the changes).
+import { useState } from 'react'
+import { PlacePicker } from './PlacePicker'
+import { useEventTypes, useMyOrgs, type Place } from '../lib/api'
+import { errText, toLocalInput } from '../lib/format'
+
+export const DEFAULT_RULES = 'Respect the lot. No street riding on the way in or out. Pack out your trash. Gone by dark.'
+export type Visibility = 'invite_only' | 'friends' | 'org' | 'public'
+
+export type EventFormValues = {
+  type: string; title: string; start: string; end: string; visibility: Visibility; hostOrgId: string
+  description: string; houseRules: string; revealAt: string; requiresRsvp: boolean; capacity: string
+  placeName: string; address: string; meetNotes: string
+  area: { label: string; placeId?: number } | null       // null = use my home city (create only)
+  pin: { lat: number; lng: number } | null
+}
+
+export const blankEvent = (): EventFormValues => ({
+  type: 'LOT_DAY', title: '', start: '', end: '', visibility: 'invite_only', hostOrgId: '',
+  description: '', houseRules: DEFAULT_RULES, revealAt: '', requiresRsvp: true, capacity: '',
+  placeName: '', address: '', meetNotes: '', area: null, pin: null
+})
+
+// Quick reveal times, worked out from the start time. Null when it would be in the past or after the start.
+function revealPreset(start: string, which: 'night_before' | 'morning_of'): string | null {
+  if (!start) return null
+  const s = new Date(start)
+  const r = new Date(s)
+  if (which === 'night_before') { r.setDate(r.getDate() - 1); r.setHours(18, 0, 0, 0) } else r.setHours(8, 0, 0, 0)
+  return r < new Date() || r >= s ? null : toLocalInput(r)
+}
+
+export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pending, error, submitLabel, onSubmit }: {
+  mode: 'create' | 'edit'
+  initial: EventFormValues
+  homeLabel: string            // shown when area is null
+  myHandle?: string
+  hostLabel?: string           // edit mode: who hosts it (can't be changed)
+  pending: boolean
+  error: unknown
+  submitLabel: (v: EventFormValues) => string
+  onSubmit: (v: EventFormValues) => void
+}) {
+  const types = useEventTypes()
+  const orgs = useMyOrgs()
+  const adminOrgs = (orgs.data ?? []).filter((o) => o.membership_status === 'active' && (o.role === 'owner' || o.role === 'admin'))
+  const [f, setF] = useState<EventFormValues>(initial)
+  const [locErr, setLocErr] = useState<string | null>(null)
+  const set = (k: keyof EventFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value })
+
+  const areaLabel = f.area?.label ?? homeLabel
+  const crewName = mode === 'edit' ? (f.hostOrgId ? hostLabel : undefined) : adminOrgs.find((o) => o.org_id === f.hostOrgId)?.name
+
+  // Switching back to hosting as yourself can't keep "Crew only".
+  const setHost = (e: React.ChangeEvent<HTMLSelectElement>) =>
+    setF({ ...f, hostOrgId: e.target.value, visibility: !e.target.value && f.visibility === 'org' ? 'invite_only' : f.visibility })
+
+  const pinHere = () => {
+    setLocErr(null)
+    navigator.geolocation.getCurrentPosition(
+      (p) => setF((cur) => ({ ...cur, pin: { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) } })),
+      () => setLocErr('Could not get your location — type the address instead.'),
+      { enableHighAccuracy: true, timeout: 15000 }
+    )
+  }
+
+  const hasSpot = !!(f.placeName.trim() || f.address.trim() || f.pin)
+  const spotWideOpen = f.visibility === 'public' && hasSpot && !f.requiresRsvp && !f.revealAt
+  const canSubmit = f.title.trim().length >= 3 && !!f.start && !!areaLabel && !pending
+
+  const options: { v: Visibility; tag: string; name: string; note: string; off?: string }[] = [
+    { v: 'invite_only', tag: 'Private', name: 'Invite only',
+      note: mode === 'create' ? 'Only the riders and crews you invite. You add them right after posting. Guests can’t pass it along.'
+                              : 'Only the riders and crews you invite. Anyone already going or maybe keeps their spot (they get invited).' },
+    { v: 'friends', tag: 'Limited', name: crewName ? 'Your friends + the crew' : 'Your friends',
+      note: crewName ? `Your accepted friends and members of ${crewName}.` : 'Your accepted friends only. Guests can’t pass it along.' },
+    { v: 'org', tag: 'Limited', name: crewName ? `${crewName} only` : 'Crew only',
+      note: crewName ? `Members of ${crewName}, nobody else.` : '',
+      off: crewName ? undefined : mode === 'edit' ? 'Only for events hosted as a crew.'
+        : adminOrgs.length ? 'Pick a crew under “Host as” first.' : 'For crew admins — host as your crew.' },
+    { v: 'public', tag: 'Public', name: 'Anyone on LotDaze',
+      note: 'Shows up in near-me search for everyone. The spot still follows your spot rules below.' }
+  ]
+
+  return (
+    <>
+      <label className="field"><span className="label" style={{ margin: 0 }}>What</span>
+        <select className="input" value={f.type} onChange={set('type')}>
+          {(types.data ?? []).map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+        </select></label>
+      <label className="field"><span className="label" style={{ margin: 0 }}>Name it</span>
+        <input className="input" value={f.title} onChange={set('title')} placeholder="Sunday Lot Day" maxLength={120} /></label>
+      <div className="row">
+        <label className="field grow"><span className="small muted">Starts</span><input className="input" type="datetime-local" value={f.start} onChange={set('start')} /></label>
+        <label className="field grow"><span className="small muted">Ends (optional)</span><input className="input" type="datetime-local" value={f.end} onChange={set('end')} /></label>
+      </div>
+
+      {mode === 'create' && adminOrgs.length > 0 && (
+        <label className="field"><span className="label" style={{ margin: 0 }}>Host as</span>
+          <select className="input" value={f.hostOrgId} onChange={setHost}>
+            <option value="">Me ({myHandle})</option>
+            {adminOrgs.map((o) => <option key={o.org_id!} value={o.org_id!}>{o.name}</option>)}
+          </select></label>
+      )}
+      {mode === 'edit' && hostLabel && <p className="small muted" style={{ margin: 0 }}>Hosted as <b>{hostLabel}</b> (can’t be changed)</p>}
+
+      <fieldset className="choices" role="radiogroup" aria-label="Who can see it">
+        <legend className="label" style={{ margin: '0 0 6px' }}>Who can see it</legend>
+        {options.map((o) => (
+          <label key={o.v} className={`choice${f.visibility === o.v ? ' on' : ''}${o.off ? ' off' : ''}`}>
+            <input type="radio" name="visibility" value={o.v} checked={f.visibility === o.v} disabled={!!o.off}
+              onChange={() => setF({ ...f, visibility: o.v })} />
+            <span className="grow">
+              <span className="row" style={{ gap: 8 }}>
+                <span className={`badge ${o.tag === 'Public' ? 'warn' : o.tag === 'Private' ? 'ok' : ''}`}>{o.tag}</span>
+                <b>{o.name}</b>
+              </span>
+              <span className="small muted" style={{ display: 'block', marginTop: 2 }}>{o.off ?? o.note}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      <div className="card stack">
+        <b>Area</b>
+        <span className="small muted">Shown to everyone who can see the event, and used for distance. Town only.</span>
+        {areaLabel ? <span>{areaLabel} {mode === 'create' && f.area && <button className="link-btn small" onClick={() => setF({ ...f, area: null })}>Use home</button>}</span> : null}
+        <PlacePicker label="Different town?" onPick={(p: Place) => setF({ ...f, area: { label: p.label, placeId: p.place_id } })} />
+      </div>
+
+      <div className="card stack">
+        <b>The spot</b>
+        <span className="small muted">Optional — you can add it later. Only riders your spot rules allow ever see it.</span>
+        <input className="input" value={f.placeName} onChange={set('placeName')} placeholder="Place name (Old Kmart lot)" />
+        <input className="input" value={f.address} onChange={set('address')} placeholder="Address (for Navigate)" />
+        <input className="input" value={f.meetNotes} onChange={set('meetNotes')} placeholder="Meet notes (back lot by the docks)" />
+        <div className="row">
+          <button type="button" className="btn grow" onClick={pinHere}>{f.pin ? `Pinned: ${f.pin.lat}, ${f.pin.lng}` : 'I’m at the spot — pin my location'}</button>
+          {f.pin && <button type="button" className="link-btn small" onClick={() => setF({ ...f, pin: null })}>Clear pin</button>}
+        </div>
+        {locErr && <p className="error">{locErr}</p>}
+
+        <b style={{ marginTop: 6 }}>Spot rules</b>
+        <label className="check"><input type="checkbox" checked={f.requiresRsvp} onChange={set('requiresRsvp')} />
+          <span>Only riders who RSVP <b>going</b> or <b>maybe</b> see the spot <span className="muted">(recommended)</span></span></label>
+        <span className="small muted">Hold it back until…</span>
+        <div className="seg" role="group" aria-label="Reveal the spot">
+          {([['', 'No wait'], ['night_before', 'Night before'], ['morning_of', 'Morning of']] as const).map(([k, label]) => {
+            const value = k ? revealPreset(f.start, k) : ''
+            const pressed = k ? !!value && f.revealAt === value : !f.revealAt
+            return <button key={k || 'now'} type="button" aria-pressed={pressed} disabled={value === null}
+              onClick={() => setF({ ...f, revealAt: value ?? '' })}>{label}</button>
+          })}
+        </div>
+        <label className="field"><span className="small muted">…or pick a time</span>
+          <input className="input" type="datetime-local" value={f.revealAt} onChange={set('revealAt')} /></label>
+        {spotWideOpen && (
+          <p className="error" role="alert" style={{ margin: 0 }}>
+            Heads up: this is public with no spot rules, so anyone on LotDaze sees the exact spot{mode === 'create' ? ' the moment you post' : ''}.
+          </p>
+        )}
+      </div>
+
+      <label className="field"><span className="label" style={{ margin: 0 }}>House rules</span>
+        <textarea className="input" value={f.houseRules} onChange={set('houseRules')} /></label>
+      <label className="field"><span className="label" style={{ margin: 0 }}>Details (optional)</span>
+        <textarea className="input" value={f.description} onChange={set('description')} placeholder="What to bring, skill level, rain plan…" /></label>
+      <label className="field"><span className="small muted">Cap (optional)</span>
+        <input className="input" type="number" min={1} value={f.capacity} onChange={set('capacity')} placeholder="No limit" /></label>
+
+      {!!error && <p className="error" role="alert">{errText(error)}</p>}
+      <button className="btn paint block" disabled={!canSubmit} onClick={() => onSubmit({ ...f, area: f.area ?? (homeLabel ? { label: homeLabel } : null) })}>
+        {submitLabel(f)}
+      </button>
+    </>
+  )
+}

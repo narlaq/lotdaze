@@ -3,8 +3,8 @@ import { ChevronIcon, PinIcon, PlusIcon } from '../components/Icons'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { useDecorum, useEventsNear, useMe, type NearEvent } from '../lib/api'
-import { dayKey, errText, fmtDay, fmtDayTime, fmtTime, initials } from '../lib/format'
+import { useDecorum, useEventsNear, useHostedEvents, useMe, type NearEvent } from '../lib/api'
+import { dayKey, errText, fmtDay, fmtDayTime, fmtTime, fromNow, initials } from '../lib/format'
 import { useNear } from '../lib/near'
 
 const RANGES = [10, 25, 50, 100]
@@ -15,6 +15,8 @@ export function Home() {
   const near = useEventsNear(origin, miles)
   const events = near.data ?? []
   const decorum = useDecorum(events.map((e) => e.event_id))
+  const hosted = useHostedEvents()
+  const nextHosted = (hosted.data ?? []).filter((e) => e.status === 'scheduled' && new Date(e.starts_at!) > new Date())
 
   const where = origin.kind === 'device' ? 'Near you' : origin.kind === 'place' ? origin.label : me?.home ? `${me.home.name}, ${me.home.state}` : 'Home'
   const groups: { day: string; items: NearEvent[] }[] = []
@@ -43,6 +45,15 @@ export function Home() {
           ))}
         </div>
       </div>
+
+      {nextHosted.length > 0 && (
+        <Link to={nextHosted.length === 1 ? `/e/${nextHosted[0].event_id}/manage` : '/hosting'} className="card row" style={{ textDecoration: 'none', borderColor: 'var(--paint)' }}>
+          <span className="sticker host">Host</span>
+          <span className="grow small"><b>{nextHosted.length === 1 ? nextHosted[0].title : `You’re hosting ${nextHosted.length}`}</b>
+            <span className="muted"> · {fromNow(nextHosted[0].starts_at!)}</span></span>
+          <span className="small" style={{ fontWeight: 700 }}>Manage ›</span>
+        </Link>
+      )}
 
       {near.error && <p className="error" role="alert">{errText(near.error)}</p>}
       {near.isLoading && <p className="muted">Loading…</p>}
