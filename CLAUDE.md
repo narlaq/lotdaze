@@ -17,12 +17,16 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
 - Keep all project context in this repo (this file + README) so any Claude session can pick it up.
 
 ## SQL style
-**All new SQL follows Lucas's NPB style guide, adapted for Postgres — see docs/sql-style.md.** Quoted
-identifiers everywhere, UPPERCASE keywords, clause keywords at column 0, leading commas, no `AS`, no
-single-letter aliases, `CAST ( x AS T )` not `::`, semicolons. Applies to migrations, tests, docs and
-anything handed to Lucas to run. Migrations 001–019 were restyled to it (formatting only, proven
-identical with `supabase/tests/sql_equivalence.py`; production re-runs nothing). PL/pgSQL variables and
-parameters stay bare like T-SQL `@variables`; their fields are quoted (`NEW."updated_at"`).
+**All SQL follows Lucas's Postgres style guide — see docs/sql-style.md** (revised 2026-11-29).
+lowercase snake_case names **unquoted** everywhere (schemas, tables, columns, functions, CTEs, aliases),
+UPPERCASE keywords/types/built-ins, clause keywords at column 0 + 4-space indent, leading commas,
+`AS` on every column alias (no `AS` on table aliases; full names or roles, never single letters),
+`CAST ( x AS T )` never `::`, semicolons, no BEGIN/COMMIT in migrations. Quoted headers
+(`AS "Average Minutes"`) only in report queries a person reads, never in views/functions the app reads.
+New code: `TEXT` + CHECK over VARCHAR/CHAR, `TIMESTAMPTZ`, identity/UUID not SERIAL, `NOT EXISTS` not
+`NOT IN (subquery)`, half-open ranges not `BETWEEN` on timestamps. Applies to migrations, tests, docs
+and anything handed to Lucas to run. Migrations 001–020 are restyled to it (formatting only, proven
+identical with `supabase/tests/sql_equivalence.py`); 021 refreshes the live function text to match.
 
 ## Conventions (match Rec'd It)
 - UUID PKs; `fn_touch_updated_at` + `fn_audit_row('<pk>')` triggers on consequential tables.
@@ -100,6 +104,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   inside the profile circle). 018: crew pages/management (`vw_org_card`, `vw_org_roster`, `fn_close_org`,
   admins may change `org_type`). 019: PBS linking from the app (`fn_pbs_me`, rename, cancel move). 020: rewrites every
   function's stored text to the restyled form (formatting only) so the live database matches the repo.
+  021: same again for the revised style (unquoted names, AS on column aliases); 001–020 restyled to match.
   Scenario test: 215 checks.
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and

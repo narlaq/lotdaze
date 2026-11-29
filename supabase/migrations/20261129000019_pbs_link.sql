@@ -13,63 +13,63 @@
 SET search_path = public, private, extensions;
 
 -- Everything the "Proper BoltStack" screen needs about me, in one call.
-CREATE OR REPLACE FUNCTION "public"."fn_pbs_me"()
+CREATE OR REPLACE FUNCTION public.fn_pbs_me()
 RETURNS JSONB
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public, private, pbs
 AS $$
-    WITH "Me" AS
+    WITH me AS
     (
-        SELECT "fn_require_me"() "id"
+        SELECT fn_require_me() AS id
     )
-    , "MyHolder" AS
+    , my_holder AS
     (
         SELECT
-            "holder".*
-            , "holder_link"."linked_at"
-            , "holder_link"."link_method"
+            holder.*
+            , holder_link.linked_at
+            , holder_link.link_method
         FROM
-            "Me"
-            INNER JOIN "pbs"."holder_link" ON "holder_link"."rider_id" = "Me"."id"
-                AND "holder_link"."unlinked_at" IS NULL
-            INNER JOIN "pbs"."holder" ON "holder"."holder_id" = "holder_link"."holder_id"
+            me
+            INNER JOIN pbs.holder_link ON holder_link.rider_id = me.id
+                AND holder_link.unlinked_at IS NULL
+            INNER JOIN pbs.holder ON holder.holder_id = holder_link.holder_id
     )
     SELECT JSONB_BUILD_OBJECT(
         'holder'
         ,
         (
             SELECT JSONB_BUILD_OBJECT(
-                'code', "MyHolder"."public_code"
-                , 'name', "MyHolder"."display_name"
-                , 'linked_at', "MyHolder"."linked_at"
-                , 'link_method', "MyHolder"."link_method"
-                , 'status', "MyHolder"."status"
+                'code', my_holder.public_code
+                , 'name', my_holder.display_name
+                , 'linked_at', my_holder.linked_at
+                , 'link_method', my_holder.link_method
+                , 'status', my_holder.status
             )
-            FROM "MyHolder"
+            FROM my_holder
         )
         , 'counts'
         ,
         (
             SELECT JSONB_BUILD_OBJECT(
-                'proper', COUNT(*) FILTER (WHERE "vw_award_status"."stage" = 'proper')
-                , 'witnessed', COUNT(*) FILTER (WHERE "vw_award_status"."stage" = 'witnessed')
-                , 'logged', COUNT(*) FILTER (WHERE "vw_award_status"."stage" = 'logged')
+                'proper', COUNT(*) FILTER (WHERE vw_award_status.stage = 'proper')
+                , 'witnessed', COUNT(*) FILTER (WHERE vw_award_status.stage = 'witnessed')
+                , 'logged', COUNT(*) FILTER (WHERE vw_award_status.stage = 'logged')
             )
-            FROM "pbs"."vw_award_status"
-            WHERE "vw_award_status"."holder_id" = (SELECT "holder_id" FROM "MyHolder")
+            FROM pbs.vw_award_status
+            WHERE vw_award_status.holder_id = (SELECT holder_id FROM my_holder)
         )
         , 'roles'
         , COALESCE (
             (
-                SELECT JSONB_AGG("staff"."role")
+                SELECT JSONB_AGG(staff.role)
                 FROM
-                    "pbs"."staff"
-                    , "Me"
+                    pbs.staff
+                    , me
                 WHERE
-                    "staff"."rider_id" = "Me"."id"
-                    AND "staff"."revoked_at" IS NULL
+                    staff.rider_id = me.id
+                    AND staff.revoked_at IS NULL
             )
             , CAST ( '[]' AS JSONB ) )
         -- Someone asked to move MY holder to their account: I answer.
@@ -78,20 +78,20 @@ AS $$
             (
                 SELECT JSONB_AGG(
                     JSONB_BUILD_OBJECT(
-                        'migration_id', "migration"."migration_id"
-                        , 'method', "migration"."method"
-                        , 'requested_at', "migration"."requested_at"
-                        , 'to_handle', "rider"."handle"
+                        'migration_id', migration.migration_id
+                        , 'method', migration.method
+                        , 'requested_at', migration.requested_at
+                        , 'to_handle', rider.handle
                     )
-                    ORDER BY "migration"."requested_at"
+                    ORDER BY migration.requested_at
                 )
                 FROM
-                    "pbs"."migration"
-                    INNER JOIN "rider" ON "rider"."rider_id" = "migration"."to_rider"
-                    , "Me"
+                    pbs.migration
+                    INNER JOIN rider ON rider.rider_id = migration.to_rider
+                    , me
                 WHERE
-                    "migration"."from_rider" = "Me"."id"
-                    AND "migration"."status" = 'pending'
+                    migration.from_rider = me.id
+                    AND migration.status = 'pending'
             )
             , CAST ( '[]' AS JSONB ) )
         -- I asked to move a holder to this account.
@@ -99,27 +99,27 @@ AS $$
         ,
         (
             SELECT JSONB_BUILD_OBJECT(
-                'migration_id', "migration"."migration_id"
-                , 'holder_code', "holder"."public_code"
-                , 'method', "migration"."method"
-                , 'status', "migration"."status"
-                , 'eligible_at', "migration"."eligible_at"
-                , 'requested_at', "migration"."requested_at"
+                'migration_id', migration.migration_id
+                , 'holder_code', holder.public_code
+                , 'method', migration.method
+                , 'status', migration.status
+                , 'eligible_at', migration.eligible_at
+                , 'requested_at', migration.requested_at
             )
             FROM
-                "pbs"."migration"
-                INNER JOIN "pbs"."holder" ON "holder"."holder_id" = "migration"."holder_id"
-                , "Me"
-            WHERE "migration"."to_rider" = "Me"."id"
+                pbs.migration
+                INNER JOIN pbs.holder ON holder.holder_id = migration.holder_id
+                , me
+            WHERE migration.to_rider = me.id
             ORDER BY
-                "migration"."requested_at" DESC
+                migration.requested_at DESC
             LIMIT 1
         )
     );
 $$;
 
 -- Rename my holder (shows on the public stack and verification). Recorded in the ledger.
-CREATE OR REPLACE FUNCTION "public"."fn_pbs_rename_my_holder"
+CREATE OR REPLACE FUNCTION public.fn_pbs_rename_my_holder
 (
     p_display_name TEXT
 )
@@ -129,19 +129,19 @@ SECURITY DEFINER
 SET search_path = public, private, pbs
 AS $$
 DECLARE
-    me       UUID := "fn_require_me"();
-    v_holder UUID := "pbs"."fn_holder_of"(me);
+    me       UUID := fn_require_me();
+    v_holder UUID := pbs.fn_holder_of(me);
 BEGIN
     IF v_holder IS NULL THEN
         RAISE EXCEPTION 'No Proper BoltStack profile linked';
     END IF;
-    UPDATE "pbs"."holder"
-    SET "display_name" = BTRIM(p_display_name)
-    WHERE "holder_id" = v_holder;
+    UPDATE pbs.holder
+    SET display_name = BTRIM(p_display_name)
+    WHERE holder_id = v_holder;
 END $$;
 
 -- The person who asked can call off their own pending move.
-CREATE OR REPLACE FUNCTION "public"."fn_pbs_cancel_migration"
+CREATE OR REPLACE FUNCTION public.fn_pbs_cancel_migration
 (
     p_migration UUID
 )
@@ -151,28 +151,28 @@ SECURITY DEFINER
 SET search_path = public, private, pbs
 AS $$
 DECLARE
-    me UUID := "fn_require_me"();
+    me UUID := fn_require_me();
 BEGIN
-    UPDATE "pbs"."migration"
+    UPDATE pbs.migration
     SET
-        "status" = 'canceled'
-        , "closed_at" = NOW()
+        status = 'canceled'
+        , closed_at = NOW()
     WHERE
-        "migration_id" = p_migration
-        AND "to_rider" = me
-        AND "status" = 'pending';
+        migration_id = p_migration
+        AND to_rider = me
+        AND status = 'pending';
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No pending request of yours with that id';
     END IF;
 END $$;
 
 REVOKE EXECUTE ON FUNCTION
-    "public"."fn_pbs_me"()
-    , "public"."fn_pbs_rename_my_holder"(TEXT)
-    , "public"."fn_pbs_cancel_migration"(UUID)
-FROM PUBLIC, "anon";
+    public.fn_pbs_me()
+    , public.fn_pbs_rename_my_holder(TEXT)
+    , public.fn_pbs_cancel_migration(UUID)
+FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION
-    "public"."fn_pbs_me"()
-    , "public"."fn_pbs_rename_my_holder"(TEXT)
-    , "public"."fn_pbs_cancel_migration"(UUID)
-TO "authenticated";
+    public.fn_pbs_me()
+    , public.fn_pbs_rename_my_holder(TEXT)
+    , public.fn_pbs_cancel_migration(UUID)
+TO authenticated;
