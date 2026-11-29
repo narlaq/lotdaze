@@ -93,6 +93,8 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
 - Designs waiting on Lucas: docs/connections.md (friends/QR/People tab/privacy circles — also flags
   that any signed-in rider can read the whole rider + bike tables today) and docs/routes.md (route
   import from Kurviger/GPX first; in-app loop generator later).
+  docs/media.md (one `media` table for uploads *and* links; strip GPS from photos; Supabase Storage
+  → R2 for images, Cloudflare Stream for proof clips; cost table).
 - Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
   data file; decide which PBS partials show publicly; Supabase Storage buckets for garage media, permission docs
   and evidence video.
