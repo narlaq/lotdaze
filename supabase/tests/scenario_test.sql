@@ -46,7 +46,7 @@ SELECT pg_temp.as_rider(:A); SELECT FROM fn_create_profile('ace_wheelies', true,
 SELECT pg_temp.as_rider(:B); SELECT FROM fn_create_profile('bree636', true, true,       p_display_name => 'Bree', p_home_area => 'Portage, MI');
 SELECT pg_temp.as_rider(:C); SELECT FROM fn_create_profile('cole.12oclock', true, true, p_display_name => 'Cole', p_home_area => 'Battle Creek, MI');
 SELECT pg_temp.as_rider(:D); SELECT FROM fn_create_profile('dre_stoppies', true, true,  p_display_name => 'Dre', p_home_area =>  'Kalamazoo, MI');
-CREATE TEMP TABLE ids AS SELECT handle::text, rider_id FROM rider;
+RESET ROLE; CREATE TEMP TABLE ids AS SELECT handle::text, rider_id FROM rider; GRANT SELECT ON ids TO authenticated; SET ROLE authenticated;
 
 -- 1. Friend request + accept --------------------------------------------------
 SELECT pg_temp.as_rider(:A);
@@ -194,9 +194,9 @@ SELECT pg_temp.expect_error('sign-up without accepting terms refused',
 SELECT FROM fn_create_profile('eve.wrench', true, true, p_display_name => 'Eve');
 SELECT pg_temp.as_rider(:F);
 SELECT FROM fn_create_profile('bree_newphone', true, true, p_display_name => 'Bree (new phone)');
-INSERT INTO ids SELECT handle::text, rider_id FROM rider WHERE handle IN ('eve.wrench', 'bree_newphone');
+RESET ROLE; INSERT INTO ids SELECT handle::text, rider_id FROM rider WHERE handle IN ('eve.wrench', 'bree_newphone'); SET ROLE authenticated;
 SELECT pg_temp.expect('terms version recorded at sign-up',
-    (SELECT terms_version FROM rider WHERE rider_id = fn_me()), '2026-11-28');
+    (SELECT terms_version FROM vw_me), '2026-11-28');
 
 SELECT pg_temp.as_rider(:A);
 INSERT INTO spot (owner_rider_id, name, address) VALUES (fn_me(), 'Old Kmart lot', '123 Westnedge Ave');
@@ -279,7 +279,12 @@ SELECT pg_temp.expect('member sees the chat but not the spot drop before reveal'
     (SELECT string_agg(m.kind, ',') FROM message m JOIN conversation c USING (conversation_id) JOIN event e USING (event_id)
       WHERE e.title = 'Reveal Lot Day'), 'text');
 
--- DMs: friends open, strangers = message request.
+-- DMs: friends open, strangers = message request (if the rider's DM circle allows strangers).
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('default DM circle: a stranger can''t even send a request',
+    $q$SELECT fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))$q$, 'ridden with');
+SELECT pg_temp.as_rider(:D);
+UPDATE rider_privacy SET dm_circle = 'everyone' WHERE rider_id = fn_me();
 SELECT pg_temp.as_rider(:C);
 SELECT pg_temp.expect('DM to a non-friend starts as a request',
     (fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))).dm_status, 'requested');
@@ -747,6 +752,109 @@ SELECT pg_temp.as_rider(:A);
 SELECT pg_temp.expect_error('crew-only still needs a crew host when editing',
     format('SELECT fn_update_event(%L, %L)', (SELECT event_id FROM event WHERE title = 'Open Bike Night'), '{"visibility":"org"}'),
     'hosted as a crew');
+
+-- =============================================================================
+-- 20. PEOPLE (015): who can see whom, circles, search, QR friends, guest lists, rosters
+-- =============================================================================
+\set G '''99999999-0000-0000-0000-000000000007'''
+\set J '''77777777-0000-0000-0000-000000000008'''
+SELECT pg_temp.as_rider(:G); SELECT FROM fn_create_profile('gus_new', true, true);
+SELECT pg_temp.as_rider(:J); SELECT FROM fn_create_profile('jay_new', true, true);
+RESET ROLE; INSERT INTO ids SELECT handle::text, rider_id FROM rider WHERE handle IN ('gus_new', 'jay_new'); SET ROLE authenticated;
+
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('the rider list can''t be downloaded: a new rider sees only themself + hosts of public events',
+    (SELECT count(*) FROM rider r WHERE r.rider_id <> fn_me()
+       AND NOT EXISTS (SELECT 1 FROM vw_event_card c WHERE c.host_rider_id = r.rider_id)), 0::bigint);
+SELECT pg_temp.expect('…which is far from everyone',
+    (SELECT count(*) FROM rider) < (SELECT count(*) FROM ids), true);
+SELECT pg_temp.expect_error('personal columns aren''t readable from the table',
+    'SELECT home_area FROM rider', 'permission denied');
+SELECT pg_temp.expect('my own details come from vw_me',
+    (SELECT handle::text FROM vw_me), 'jay_new');
+SELECT pg_temp.expect('new riders are not findable in search by default',
+    (SELECT findable FROM vw_me), false);
+SELECT pg_temp.expect('exact handle always finds a rider',
+    (SELECT relation FROM fn_find_rider('@Ace_Wheelies')), 'none');
+SELECT pg_temp.expect('search skips riders who haven''t opted in',
+    (SELECT count(*) FROM fn_search_riders('ace')), 0::bigint);
+SELECT pg_temp.expect('a stranger sees a host''s handle but none of their details',
+    (SELECT bio IS NULL AND home_area IS NULL AND garage IS NULL AND instagram IS NULL
+       FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
+SELECT pg_temp.expect('a stranger who hosts nothing is invisible',
+    (SELECT count(*) FROM vw_rider_profile WHERE handle = 'cole.12oclock'), 0::bigint);
+SELECT pg_temp.expect('a stranger''s garage is invisible',
+    (SELECT count(*) FROM bike WHERE rider_id = (SELECT rider_id FROM ids WHERE handle = 'ace_wheelies')), 0::bigint);
+SELECT pg_temp.expect('a stranger can''t see a crew''s roster (members only by default)',
+    (SELECT count(*) FROM org_member m JOIN org o USING (org_id) WHERE o.slug = 'kzoo-stunt'), 0::bigint);
+
+SELECT pg_temp.as_rider(:A);
+UPDATE rider_privacy SET findable = true WHERE rider_id = fn_me();
+UPDATE org SET roster_public = true WHERE slug = 'kzoo-stunt';
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('opted-in riders show up in search',
+    (SELECT handle FROM fn_search_riders('ace')), 'ace_wheelies');
+SELECT pg_temp.expect('a crew that opens its roster shows members',
+    (SELECT count(*) > 0 FROM org_member m JOIN org o USING (org_id) WHERE o.slug = 'kzoo-stunt'), true);
+
+-- QR: show your code, they scan it, you're friends.
+SELECT pg_temp.as_rider(:A);
+CREATE TEMP TABLE qr AS SELECT code FROM fn_my_rider_code();
+SELECT pg_temp.expect('asking again within the window gives the same code',
+    (SELECT code FROM fn_my_rider_code()) = (SELECT code FROM qr), true);
+SELECT pg_temp.expect_error('scanning your own code does nothing',
+    format('SELECT fn_redeem_rider_code(%L)', (SELECT code FROM qr)), 'own code');
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('scanning shows who it is first',
+    (SELECT handle FROM fn_peek_rider_code((SELECT code FROM qr))), 'ace_wheelies');
+SELECT pg_temp.expect('scanning makes you friends right away',
+    (fn_redeem_rider_code((SELECT code FROM qr))).status, 'accepted'::connection_status);
+SELECT pg_temp.expect('the new friend shows up in my people',
+    (SELECT relation FROM vw_my_connections WHERE handle = 'ace_wheelies'), 'accepted');
+SELECT pg_temp.expect('friends see the profile, garage and home city',
+    (SELECT home_area IS NOT NULL AND jsonb_array_length(garage) > 0 FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
+RESET ROLE; UPDATE rider_code SET expires_at = now() - interval '1 second'; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect_error('an expired code (an old screenshot) doesn''t work',
+    format('SELECT fn_redeem_rider_code(%L)', (SELECT code FROM qr)), 'expired');
+
+-- Circles: friends-only home city hides it from riders you've only ridden with.
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Guest List Night', now() + interval '3 days', 'Kalamazoo, MI', p_visibility => 'public');
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Guest List Night'), 'going', p_ack_rules => true);
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('guest list: a non-friend doesn''t see Bree (her default is friends only)',
+    (SELECT string_agg(handle, ',' ORDER BY handle) FROM vw_event_attendees a JOIN event e USING (event_id) WHERE e.title = 'Guest List Night'),
+    'ace_wheelies');
+SELECT pg_temp.expect('…but the headcount still includes her',
+    (SELECT going_count FROM vw_event_card WHERE title = 'Guest List Night'), 2::bigint);
+SELECT pg_temp.as_rider(:B);
+UPDATE rider_privacy SET guest_list = 'everyone' WHERE rider_id = fn_me();
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('guest list: everyone can see Bree once she allows it',
+    (SELECT count(*) FROM vw_event_attendees a JOIN event e USING (event_id) WHERE e.title = 'Guest List Night'), 2::bigint);
+
+-- Rode with: Jay went to Ace's lot day → suggestion, and the rode-with circle opens up.
+RESET ROLE;
+INSERT INTO event_rsvp (event_id, rider_id, response)
+SELECT event_id, (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'going' FROM event WHERE title = 'Past Lot Day';
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('"you rode with" suggests riders from a finished event',
+    (SELECT event_title FROM fn_rode_with_suggestions() WHERE handle = 'ace_wheelies'), 'Past Lot Day');
+SELECT pg_temp.expect('rode-with riders see each other''s profile (default circle)',
+    (SELECT instagram IS NULL AND jsonb_array_length(garage) > 0 FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
+SELECT pg_temp.expect('rode-with riders can send a DM request (default circle)',
+    (fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'ace_wheelies'))).dm_status, 'requested');
+SELECT pg_temp.as_rider(:A);
+UPDATE rider_privacy SET home_circle = 'friends' WHERE rider_id = fn_me();
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('friends-only home city is hidden from a rode-with rider',
+    (SELECT home_area FROM vw_rider_profile WHERE handle = 'ace_wheelies'), NULL::text);
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('…and still shown to a friend',
+    (SELECT home_area IS NOT NULL FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)

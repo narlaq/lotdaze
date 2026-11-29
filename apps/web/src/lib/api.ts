@@ -2,7 +2,7 @@
 // RLS; writes are the fn_* workflow functions from supabase/migrations. If you know the SQL, you can
 // read this file top to bottom and see exactly what the app asks Postgres for.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase, type EventCard, type RsvpResponse, type Tables } from './supabase'
+import { supabase, type EventCard, type RsvpResponse, type Tables, type Views } from './supabase'
 import type { Json } from './database.types'
 
 /** Throw database errors so React Query (and our screens) can show them. */
@@ -19,17 +19,29 @@ function maybe<T>(r: { data: T; error: unknown }): T {
 // =============================================================================
 // Me
 // =============================================================================
-export type Me = Tables<'rider'> & { home?: Tables<'place'> | null }
+// My own row comes from vw_me (all my columns + privacy settings). Other riders' personal
+// columns aren't readable from the rider table at all — see migration 015.
+type MeRow = Views<'vw_me'>
+export type Me = Omit<MeRow, 'rider_id' | 'handle' | 'share_stats'> & {
+  rider_id: string; handle: string; share_stats: boolean; home?: Tables<'place'> | null
+}
 
 export async function fetchMe(): Promise<Me | null> {
   const { data: u } = await supabase.auth.getUser()
   if (!u.user) return null
-  const rider = maybe(await supabase.from('rider').select('*').eq('auth_subject', u.user.id).maybeSingle())
-  if (!rider) return null
+  const rider = maybe(await supabase.from('vw_me').select('*').maybeSingle())
+  if (!rider?.rider_id) return null
   const home = rider.home_place_id
     ? maybe(await supabase.from('place').select('*').eq('place_id', rider.home_place_id).maybeSingle())
     : null
-  return { ...rider, home }
+  return { ...rider, rider_id: rider.rider_id, handle: rider.handle as string, share_stats: !!rider.share_stats, home }
+}
+
+/** My rider id (for updates to my own row). */
+async function myId(): Promise<string> {
+  const r = maybe(await supabase.from('vw_me').select('rider_id').maybeSingle())
+  if (!r?.rider_id) throw new Error('Not signed in')
+  return r.rider_id
 }
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: fetchMe })
@@ -42,8 +54,7 @@ export function useCreateProfile() {
         p_handle: v.handle, p_attest_18: true, p_accept_terms: true,
         p_display_name: v.displayName || undefined, p_home_area: v.homeLabel
       }))
-      const { data: u } = await supabase.auth.getUser()
-      ok(await supabase.from('rider').update({ home_place_id: v.homePlaceId }).eq('auth_subject', u.user!.id))
+      ok(await supabase.from('rider').update({ home_place_id: v.homePlaceId }).eq('rider_id', await myId()))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] })
   })
@@ -53,8 +64,7 @@ export function useUpdateMe() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (patch: { home_place_id?: number; home_area?: string; share_stats?: boolean; bio?: string }) => {
-      const { data: u } = await supabase.auth.getUser()
-      ok(await supabase.from('rider').update(patch).eq('auth_subject', u.user!.id))
+      ok(await supabase.from('rider').update(patch).eq('rider_id', await myId()))
     },
     onSuccess: () => qc.invalidateQueries()
   })
@@ -268,7 +278,7 @@ export function useInvite() {
       let riderId: string | undefined
       if (v.handle) {
         const h = v.handle.trim().replace(/^@/, '')
-        const r = maybe(await supabase.from('rider').select('rider_id').eq('handle', h).maybeSingle())
+        const r = ok(await supabase.rpc('fn_find_rider', { p_handle: h }))[0]
         if (!r) throw new Error(`No rider called @${h}`)
         riderId = r.rider_id
       }
@@ -357,6 +367,105 @@ export const useFriends = () =>
     queryKey: ['friends'],
     queryFn: async () => ok(await supabase.from('vw_my_connections').select('*').eq('status', 'accepted'))
   })
+
+// =============================================================================
+// People: friends, requests, blocks, finding riders, QR codes, privacy
+// =============================================================================
+/** Everyone I'm connected to: friends ('accepted'), requests ('incoming' / 'outgoing'), and riders I blocked. */
+export const usePeople = () =>
+  useQuery({
+    queryKey: ['people'],
+    queryFn: async () => ok(await supabase.from('vw_my_connections').select('*').order('handle'))
+  })
+
+export type FoundRider = { rider_id: string; handle: string; display_name: string | null; avatar_url: string | null; relation: string }
+
+/** Exact @handle — always works, one rider or none. */
+export function useFindRider(handle: string) {
+  const h = handle.trim().replace(/^@/, '')
+  return useQuery({
+    queryKey: ['find-rider', h.toLowerCase()],
+    enabled: h.length >= 3,
+    queryFn: async () => (ok(await supabase.rpc('fn_find_rider', { p_handle: h }))[0] ?? null) as FoundRider | null
+  })
+}
+
+/** Search — only riders who turned on "let riders find me". */
+export function useSearchRiders(q: string) {
+  const s = q.trim().replace(/^@/, '')
+  return useQuery({
+    queryKey: ['search-riders', s.toLowerCase()],
+    enabled: s.length >= 2,
+    queryFn: async () => ok(await supabase.rpc('fn_search_riders', { p_query: s })) as FoundRider[]
+  })
+}
+
+export const useRodeWith = () =>
+  useQuery({
+    queryKey: ['rode-with'],
+    queryFn: async () => ok(await supabase.rpc('fn_rode_with_suggestions', {}))
+  })
+
+/** One hook for every friend action; each is a database function that checks the rules. */
+export function usePeopleAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { action: 'request' | 'accept' | 'decline' | 'remove' | 'block' | 'unblock'; riderId: string }) => {
+      const p = { p_other: v.riderId }
+      switch (v.action) {
+        case 'request': return ok(await supabase.rpc('fn_request_connection', p))
+        case 'accept':  return ok(await supabase.rpc('fn_respond_connection', { ...p, p_accept: true }))
+        case 'decline': return ok(await supabase.rpc('fn_respond_connection', { ...p, p_accept: false }))
+        case 'remove':  return ok(await supabase.rpc('fn_remove_connection', p))
+        case 'block':   return ok(await supabase.rpc('fn_block_rider', p))
+        case 'unblock': return ok(await supabase.rpc('fn_unblock_rider', p))
+      }
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+/** Open (or find) a DM. Non-friends get a message request, if their DM setting allows it. */
+export function useStartDm() {
+  return useMutation({
+    mutationFn: async (riderId: string) => ok(await supabase.rpc('fn_start_dm', { p_other: riderId }))
+  })
+}
+
+/** My QR code. Each code lasts 3 minutes; refetches itself before it runs out. */
+export function useMyRiderCode() {
+  return useQuery({
+    queryKey: ['my-code'],
+    queryFn: async () => ok(await supabase.rpc('fn_my_rider_code', {}))[0],
+    refetchInterval: 60_000
+  })
+}
+
+export function usePeekCode(code: string) {
+  return useQuery({
+    queryKey: ['peek-code', code],
+    queryFn: async () => (ok(await supabase.rpc('fn_peek_rider_code', { p_code: code }))[0] ?? null) as FoundRider | null
+  })
+}
+
+export function useRedeemCode() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (code: string) => ok(await supabase.rpc('fn_redeem_rider_code', { p_code: code })),
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+export type PrivacyPatch = Partial<Pick<Tables<'rider_privacy'>, 'findable' | 'profile_circle' | 'home_circle' | 'dm_circle' | 'guest_list'>>
+
+export function useUpdatePrivacy() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (patch: PrivacyPatch) =>
+      ok(await supabase.from('rider_privacy').update(patch).eq('rider_id', await myId())),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] })
+  })
+}
 
 // =============================================================================
 // Crews
