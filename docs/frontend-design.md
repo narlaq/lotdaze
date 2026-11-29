@@ -86,7 +86,7 @@ Tokens added: `--grain` (`rgba(27,28,30,.075)` / `rgba(255,255,255,.055)`) and `
 - Host spot drops show as a locked dashed card until the location's reveal time.
 
 ## Screens in the mockups
-Sign in (6-digit code + link fallback, 18+ note) · Home (week, near/range filter, inline RSVP,
+Sign in (emailed code + link fallback, 18+ note) · Home (week, near/range filter, inline RSVP,
 decorum badges) · Event (hidden spot; revealed spot with Navigate/Waze) · Event chat ·
 Me (garage photos/videos — optional, Proper BoltStack stack, appearance, stats opt-out) ·
 Find events near (picker) · extras: tagged empty state, sticker-bombed garage.

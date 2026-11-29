@@ -1,4 +1,4 @@
-// Passwordless sign-in. One email carries a 6-digit code (best on phones / the installed app) and a
+// Passwordless sign-in. One email carries a sign-in code (best on phones / the installed app) and a
 // link (backup). Both use Supabase's signInWithOtp; the code is checked with verifyOtp.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -6,6 +6,11 @@ import { Title } from '../components/Street'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { errText } from '../lib/format'
 import { supabase } from '../lib/supabase'
+
+// Supabase's code length is a per-project setting (Auth → Email → Email OTP Length; this project uses 8).
+// Accept the whole allowed range so changing that setting never breaks sign-in.
+const CODE_MIN = 6
+const CODE_MAX = 10
 
 export function SignIn() {
   const [email, setEmail] = useState('')
@@ -48,14 +53,14 @@ export function SignIn() {
         ) : (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); verify() }}>
             <h2 className="marker" style={{ margin: 0, fontSize: 26 }}>Check your email</h2>
-            <p className="small muted" style={{ margin: 0 }}>We sent a 6-digit code to <b style={{ color: 'var(--ink)' }}>{email}</b>.</p>
+            <p className="small muted" style={{ margin: 0 }}>We sent a sign-in code to <b style={{ color: 'var(--ink)' }}>{email}</b>.</p>
             <label className="field">
               <span className="label" style={{ margin: 0 }}>Sign-in code</span>
-              <input className="input" style={{ height: 56, fontSize: 26, fontWeight: 800, letterSpacing: '.4em', textAlign: 'center' }}
-                inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required
-                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+              <input className="input" style={{ height: 56, fontSize: 26, fontWeight: 800, letterSpacing: '.25em', textAlign: 'center' }}
+                inputMode="numeric" autoComplete="one-time-code" maxLength={CODE_MAX} pattern={`[0-9]{${CODE_MIN},${CODE_MAX}}`} required
+                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_MAX))} />
             </label>
-            <button className="btn paint block" disabled={busy || code.length !== 6}>Sign in</button>
+            <button className="btn paint block" disabled={busy || code.length < CODE_MIN}>Sign in</button>
             <p className="small muted center" style={{ margin: 0 }}>Reading this on your phone? The link in the email works too.</p>
             <div className="row" style={{ justifyContent: 'center', gap: 18 }}>
               <button type="button" className="link-btn" onClick={send} disabled={busy}>Resend code</button>

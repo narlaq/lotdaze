@@ -138,7 +138,7 @@ GitHub Actions (`web.yml`) separately typechecks, tests and builds every change.
 ## Sign-in (email: code + link)
 
 LotDaze uses Supabase's passwordless email sign-in (`supabase.auth.signInWithOtp({ email })`).
-The email carries **both** a 6-digit code and a link: the code works everywhere (including the
+The email carries **both** a sign-in code (length set in Supabase → Auth → Email → Email OTP Length; the app accepts 6–10 digits) and a link: the code works everywhere (including the
 installed app on a phone, where links tend to open in the wrong browser); the link is a backup.
 
 1. **Resend as the sender.** LotDaze borrows Rec'd It's domain (`recd-it.app`, DNS on Cloudflare)
