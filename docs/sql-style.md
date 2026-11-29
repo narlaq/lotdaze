@@ -17,7 +17,7 @@ so they stay as they are.
 | CTEs | Bracketed name, body between parentheses at column 0, leading comma for more | Same with quotes: `WITH "Grantor" AS` |
 | Casts | `CAST ( x AS DATE )` with inner spaces (also CONVERT, ISNULL, COALESCE, NULLIF, TRY_CAST) | Same — **no `::` shorthand**. `COALESCE ( a, b )`, `NULLIF ( a, b )` |
 | Semicolons | Every statement | Same |
-| Procedures | `SET NOCOUNT ON; SET XACT_ABORT ON;` first | Not needed: a Postgres function is all-or-nothing already. Hand-run multi-statement scripts go in `BEGIN; … COMMIT;` |
+| Procedures | `SET NOCOUNT ON; SET XACT_ABORT ON;` first | Not needed: a Postgres function is all-or-nothing already. Hand-run scripts in the SQL Editor go in `BEGIN; … COMMIT;`. **Never put `BEGIN`/`COMMIT` in a migration file**: the deploy already wraps each migration in one transaction, and an extra `COMMIT` breaks that. |
 | Naming | `usp`/`fn` prefixes, Dim/Fact, schemas by layer | `fn_` for functions (`fn_tr_` triggers), `vw_` views, `p_` policies, `tr_` triggers. Schemas: `public` (API), `private` (helpers), `pbs` (Proper BoltStack) |
 
 Postgres has no `TOP` (use `LIMIT`), joins strings with `||`, and uses `ILIKE` for case-insensitive
