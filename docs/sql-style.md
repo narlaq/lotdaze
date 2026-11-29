@@ -62,6 +62,10 @@ case, `::` vs `CAST`, comments and layout don't count, but any change in logic d
 data. Table aliases are matched by the table they stand for, so `FROM rider r` → `FROM "rider"` is
 fine while pointing a column at the wrong table is caught. Then the scenario test must still pass.
 
+A deployed migration never runs again, so restyling its file doesn't change the function text stored
+in the live database. Migration 020 does that once: it re-creates every function (`CREATE OR REPLACE`,
+same headers) with its restyled body, so the dashboard shows the same code as the repo.
+
 Two things a restyle must leave alone inside function bodies, because they change the parse tree:
 adding or removing a qualifier (`"handle"` stays unqualified if it was; `"rider"."handle"` stays
 qualified) and adding a schema to a name. New code should qualify columns whenever more than one

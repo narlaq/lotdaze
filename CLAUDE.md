@@ -98,7 +98,8 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   per bike) and ride routes (`event_route`, spot rule, GPX/KML/GeoJSON import). 017: rider profile =
   handle + garage + crews the rider opted to show (`org_member.show_on_profile`, listed crews only,
   inside the profile circle). 018: crew pages/management (`vw_org_card`, `vw_org_roster`, `fn_close_org`,
-  admins may change `org_type`). 019: PBS linking from the app (`fn_pbs_me`, rename, cancel move).
+  admins may change `org_type`). 019: PBS linking from the app (`fn_pbs_me`, rename, cancel move). 020: rewrites every
+  function's stored text to the restyled form (formatting only) so the live database matches the repo.
   Scenario test: 215 checks.
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
