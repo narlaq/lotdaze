@@ -25,6 +25,10 @@ import { MyCode } from './pages/MyCode'
 import { People } from './pages/People'
 import { Privacy } from './pages/Privacy'
 import { RiderProfile } from './pages/RiderProfile'
+import { BoltStack } from './pages/BoltStack'
+import { CrewEdit } from './pages/CrewEdit'
+import { CrewPage } from './pages/CrewPage'
+import { PbsStack } from './pages/PbsStack'
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -59,6 +63,10 @@ function Shell() {
         <Route path="/me/privacy" element={<Privacy />} />
         <Route path="/add/:code" element={<AddByCode />} />
         <Route path="/r/:handle" element={<RiderProfile />} />
+        <Route path="/c/:slug" element={<CrewPage />} />
+        <Route path="/c/:slug/edit" element={<CrewEdit />} />
+        <Route path="/me/boltstack" element={<BoltStack />} />
+        <Route path="/pbs/:code" element={<PbsStack />} />
         <Route path="/me" element={<Me />} />
         <Route path="/about" element={<About />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -75,6 +83,7 @@ function Gate() {
   if (!session) return (
     <Routes>
       <Route path="/about" element={<div className="app"><About /></div>} />
+      <Route path="/pbs/:code" element={<div className="app"><PbsStack /></div>} />
       <Route path="*" element={<SignIn />} />
     </Routes>
   )
@@ -92,6 +101,7 @@ function Gate() {
   if (!me.data) return (
     <Routes>
       <Route path="/about" element={<div className="app"><About /></div>} />
+      <Route path="/pbs/:code" element={<div className="app"><PbsStack /></div>} />
       <Route path="*" element={<Welcome />} />
     </Routes>
   )

@@ -933,6 +933,69 @@ SELECT pg_temp.expect_error('you can only show crews you''re actually in',
     format('SELECT fn_show_crew_on_profile(%L, true)', (SELECT org_id FROM org WHERE slug = 'kzoo-stunt')), 'not an active member');
 
 -- =============================================================================
+-- 23. CREW PAGES + MANAGEMENT (018)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+UPDATE org SET org_type = 'club', bio = 'Sunday regulars' WHERE slug = 'kzoo-stunt';
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('anyone can see a listed crew''s card, including its new type',
+    (SELECT org_type || '/' || bio FROM vw_org_card WHERE slug = 'kzoo-stunt'), 'club/Sunday regulars');
+SELECT pg_temp.expect('…with a member count but no place for me in it',
+    (SELECT member_count > 0 AND my_role IS NULL AND my_status IS NULL FROM vw_org_card WHERE slug = 'kzoo-stunt'), true);
+SELECT FROM fn_join_org((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'));
+SELECT pg_temp.expect('asking to join shows as requested',
+    (SELECT my_status FROM vw_org_card WHERE slug = 'kzoo-stunt'), 'requested'::member_status);
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('admins see join requests on the roster',
+    (SELECT r.status FROM vw_org_roster r JOIN org o USING (org_id) WHERE o.slug = 'kzoo-stunt' AND r.handle = 'jay_new'),
+    'requested'::member_status);
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('outsiders (open roster) see members but not pending requests',
+    (SELECT count(*) FROM vw_org_roster r JOIN org o USING (org_id) WHERE o.slug = 'kzoo-stunt' AND r.status <> 'active'), 0::bigint);
+SELECT pg_temp.as_rider(:B);
+UPDATE org SET bio = 'hijacked' WHERE slug = 'kzoo-stunt';
+SELECT pg_temp.expect('a plain member can''t edit the crew',
+    (SELECT bio FROM vw_org_card WHERE slug = 'kzoo-stunt'), 'Sunday regulars');
+SELECT pg_temp.expect_error('only the owner can close the crew',
+    format('SELECT fn_close_org(%L)', (SELECT org_id FROM org WHERE slug = 'kzoo-stunt')), 'only the owner');
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_review_join_request((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'),
+                                   (SELECT rider_id FROM ids WHERE handle = 'jay_new'), true);
+SELECT FROM fn_create_org('Temp Crew', 'temp-crew', 'crew', 'request');
+SELECT fn_close_org((SELECT org_id FROM org WHERE slug = 'temp-crew'));
+SELECT pg_temp.expect('a closed crew disappears',
+    (SELECT count(*) FROM vw_org_card WHERE slug = 'temp-crew'), 0::bigint);
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('approved: now a member',
+    (SELECT my_role FROM vw_org_card WHERE slug = 'kzoo-stunt'), 'member'::org_role);
+
+-- =============================================================================
+-- 24. PROPER BOLTSTACK LINKING FROM THE APP (019)
+-- =============================================================================
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('no stack linked yet',
+    fn_pbs_me() -> 'holder', 'null'::jsonb);
+SELECT FROM fn_pbs_create_my_holder('Jay');
+SELECT pg_temp.expect('starting a stack links a new holder to this account',
+    (fn_pbs_me() -> 'holder' ->> 'code') LIKE 'PB-%' AND (fn_pbs_me() -> 'holder' ->> 'link_method') = 'self_created', true);
+SELECT fn_pbs_rename_my_holder('Jay Wheelies');
+SELECT pg_temp.expect('renaming the holder',
+    fn_pbs_me() -> 'holder' ->> 'name', 'Jay Wheelies');
+CREATE TEMP TABLE jay_code AS SELECT fn_pbs_me() -> 'holder' ->> 'code' AS code;
+SELECT pg_temp.as_rider(:G);
+SELECT FROM fn_pbs_request_migration((SELECT code FROM jay_code), 'old_account_confirm');
+SELECT pg_temp.expect('the asking account sees its pending move',
+    fn_pbs_me() -> 'my_request' ->> 'status', 'pending');
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('the current account is asked to confirm it',
+    jsonb_array_length(fn_pbs_me() -> 'to_answer'), 1);
+SELECT pg_temp.as_rider(:G);
+SELECT fn_pbs_cancel_migration((fn_pbs_me() -> 'my_request' ->> 'migration_id')::uuid);
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('a canceled move no longer needs an answer',
+    jsonb_array_length(fn_pbs_me() -> 'to_answer'), 0);
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

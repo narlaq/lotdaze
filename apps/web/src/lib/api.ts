@@ -505,6 +505,110 @@ export function useCreateOrg() {
   })
 }
 
+// ---------- One crew: page, roster, edit, membership (018) ----------
+export const useOrg = (slug: string) =>
+  useQuery({
+    queryKey: ['org', slug],
+    queryFn: async () => maybe(await supabase.from('vw_org_card').select('*').eq('slug', slug).maybeSingle())
+  })
+
+/** Who's in it. The database decides what I may see (members / open roster / admins see requests too). */
+export const useOrgRoster = (orgId?: string | null) =>
+  useQuery({
+    queryKey: ['org-roster', orgId],
+    enabled: !!orgId,
+    queryFn: async () => ok(await supabase.from('vw_org_roster').select('*').eq('org_id', orgId!).order('handle'))
+  })
+
+export type OrgPatch = Partial<Pick<Tables<'org'>, 'name' | 'org_type' | 'bio' | 'home_area' | 'instagram' | 'join_policy' | 'is_listed' | 'roster_public'>>
+
+/** Admins edit details directly; RLS (p_org_update) + column grants say who and which fields. */
+export function useUpdateOrg() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { orgId: string; patch: OrgPatch }) => {
+      const rows = ok(await supabase.from('org').update(v.patch).eq('org_id', v.orgId).select('org_id'))
+      if (!rows.length) throw new Error('Only crew admins can change this')
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+type OrgAction =
+  | { action: 'join' | 'leave' | 'close'; orgId: string }
+  | { action: 'invite'; orgId: string; handle: string }
+  | { action: 'approve' | 'deny'; orgId: string; riderId: string }
+  | { action: 'role'; orgId: string; riderId: string; role: 'owner' | 'admin' | 'member' }
+  | { action: 'remove' | 'ban'; orgId: string; riderId: string }
+
+/** Every membership action is a database function that checks who may do it. */
+export function useOrgAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: OrgAction) => {
+      switch (v.action) {
+        case 'join':  return ok(await supabase.rpc('fn_join_org', { p_org: v.orgId }))
+        case 'leave': return ok(await supabase.rpc('fn_leave_org', { p_org: v.orgId }))
+        case 'close': return ok(await supabase.rpc('fn_close_org', { p_org: v.orgId }))
+        case 'invite': {
+          const h = v.handle.trim().replace(/^@/, '')
+          const r = ok(await supabase.rpc('fn_find_rider', { p_handle: h }))[0]
+          if (!r) throw new Error(`No rider called @${h}`)
+          return ok(await supabase.rpc('fn_invite_to_org', { p_org: v.orgId, p_rider: r.rider_id }))
+        }
+        case 'approve':
+        case 'deny': return ok(await supabase.rpc('fn_review_join_request', { p_org: v.orgId, p_rider: v.riderId, p_approve: v.action === 'approve' }))
+        case 'role':  return ok(await supabase.rpc('fn_set_member_role', { p_org: v.orgId, p_rider: v.riderId, p_role: v.role }))
+        case 'remove':
+        case 'ban':   return ok(await supabase.rpc('fn_remove_member', { p_org: v.orgId, p_rider: v.riderId, p_ban: v.action === 'ban' }))
+      }
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+// ---------- Proper BoltStack link (019) ----------
+export type PbsMe = {
+  holder: { code: string; name: string; linked_at: string; link_method: string; status: string } | null
+  counts: { proper: number; witnessed: number; logged: number }
+  roles: string[]
+  to_answer: { migration_id: string; method: string; requested_at: string; to_handle: string }[]
+  my_request: { migration_id: string; holder_code: string; method: string; status: string; eligible_at: string | null; requested_at: string } | null
+}
+export const usePbsMe = () =>
+  useQuery({ queryKey: ['pbs-me'], queryFn: async () => ok(await supabase.rpc('fn_pbs_me')) as unknown as PbsMe })
+
+type PbsAction =
+  | { action: 'start'; name: string }
+  | { action: 'claim'; code: string; claimCode: string }
+  | { action: 'move'; code: string; method: 'old_account_confirm' | 'admin_review'; witnessCode?: string; statement?: string }
+  | { action: 'cancel_move'; migrationId: string }
+  | { action: 'answer_move'; migrationId: string; confirm: boolean }
+  | { action: 'rename'; name: string }
+  | { action: 'staff_create'; name: string }
+
+export function usePbsAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: PbsAction): Promise<unknown> => {
+      switch (v.action) {
+        case 'start':       return ok(await supabase.rpc('fn_pbs_create_my_holder', { p_display_name: v.name }))
+        case 'claim':       return ok(await supabase.rpc('fn_pbs_claim_holder', { p_public_code: v.code, p_claim_code: v.claimCode }))
+        case 'move':        return ok(await supabase.rpc('fn_pbs_request_migration', { p_holder_code: v.code, p_method: v.method, p_witness_code: v.witnessCode, p_witness_statement: v.statement }))
+        case 'cancel_move': return ok(await supabase.rpc('fn_pbs_cancel_migration', { p_migration: v.migrationId }))
+        case 'answer_move': return ok(await supabase.rpc('fn_pbs_answer_migration', { p_migration: v.migrationId, p_confirm: v.confirm }))
+        case 'rename':      return ok(await supabase.rpc('fn_pbs_rename_my_holder', { p_display_name: v.name }))
+        case 'staff_create': return ok(await supabase.rpc('fn_pbs_staff_create_holder', { p_display_name: v.name }))[0]
+      }
+    },
+    onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+/** Public stack by holder code — works signed out too (anon may call fn_pbs_holder_stack). */
+export const useHolderStack = (code: string) =>
+  useQuery({ queryKey: ['pbs-stack', code], queryFn: async () => ok(await supabase.rpc('fn_pbs_holder_stack', { p_holder_code: code })) })
+
 // =============================================================================
 // Garage + Proper BoltStack
 // =============================================================================
