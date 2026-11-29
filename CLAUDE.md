@@ -20,7 +20,9 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
 **All new SQL follows Lucas's NPB style guide, adapted for Postgres — see docs/sql-style.md.** Quoted
 identifiers everywhere, UPPERCASE keywords, clause keywords at column 0, leading commas, no `AS`, no
 single-letter aliases, `CAST ( x AS T )` not `::`, semicolons. Applies to migrations, tests, docs and
-anything handed to Lucas to run. Migrations 001–019 predate it and are never edited.
+anything handed to Lucas to run. Migrations 001–019 were restyled to it (formatting only, proven
+identical with `supabase/tests/sql_equivalence.py`; production re-runs nothing). PL/pgSQL variables and
+parameters stay bare like T-SQL `@variables`; their fields are quoted (`NEW."updated_at"`).
 
 ## Conventions (match Rec'd It)
 - UUID PKs; `fn_touch_updated_at` + `fn_audit_row('<pk>')` triggers on consequential tables.
