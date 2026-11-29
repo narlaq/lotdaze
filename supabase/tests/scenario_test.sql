@@ -158,7 +158,7 @@ DO $$ BEGIN
         RAISE EXCEPTION 'FAIL: non-host posted an update';
     EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'pass: non-host cannot post updates'; END;
 END $$;
-SELECT pg_temp.expect('audit log hidden from clients', (SELECT count(*) FROM audit_log), 0::bigint);
+SELECT pg_temp.expect_error('audit log is not reachable by clients at all', 'SELECT count(*) FROM audit_log', 'permission denied');
 SELECT fn_leave_org((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'));
 SELECT pg_temp.as_rider(:A);
 DO $$ BEGIN
@@ -571,6 +571,38 @@ SELECT pg_temp.as_rider(:C);
 UPDATE rider SET home_place_id = (SELECT place_id FROM fn_search_places('Kalamazoo', 'MI') LIMIT 1) WHERE rider_id = fn_me();
 SELECT pg_temp.expect('access rules still apply: non-friend never sees the friends-only event',
     (SELECT count(*) FROM fn_events_near_home(25) WHERE card ->> 'title' = 'Kzoo Friends Only'), 0::bigint);
+
+-- =============================================================================
+-- 17. API PRIVILEGES (012) — Supabase's strict 2026 defaults are mirrored in ci_bootstrap.sql
+-- =============================================================================
+RESET ROLE;
+SELECT pg_temp.expect('logged-out visitors hold no table privileges in public',
+    (SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'anon' AND table_schema = 'public'), 0::bigint);
+SELECT pg_temp.expect('every table in public has row-level security on',
+    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity), 0::bigint);
+SELECT pg_temp.expect('internal jobs are not callable by signed-in riders',
+    has_function_privilege('authenticated', 'fn_run_chat_lifecycle()', 'EXECUTE'), false);
+SELECT pg_temp.expect('stats source view is not reachable directly',
+    has_table_privilege('authenticated', 'vw_stats_events', 'SELECT'), false);
+SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect_error('logged out: rider table refused', 'SELECT count(*) FROM rider', 'permission denied');
+SELECT pg_temp.expect_error('logged out: city search needs a login', 'SELECT count(*) FROM fn_search_places(''Kal'')', 'permission denied');
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+DO $$
+DECLARE r text;
+BEGIN
+    -- Every read the web app makes (apps/web/src/lib/api.ts) must be allowed for a signed-in rider.
+    FOREACH r IN ARRAY ARRAY['rider','place','event','event_type','conversation','message','bike',
+        'vw_event_card','vw_upcoming_events','vw_event_decorum','vw_event_attendees','vw_my_conversations',
+        'vw_my_connections','vw_my_orgs'] LOOP
+        EXECUTE format('SELECT count(*) FROM %I', r);
+    END LOOP;
+    PERFORM * FROM fn_search_places('Kalamazoo');
+    PERFORM * FROM fn_pbs_my_awards();
+    RAISE NOTICE 'pass: every read the web app makes is allowed for a signed-in rider';
+END $$;
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)

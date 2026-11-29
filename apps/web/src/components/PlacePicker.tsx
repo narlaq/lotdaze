@@ -1,13 +1,14 @@
 // City/town search backed by fn_search_places (US places, GeoNames). Type 2+ letters.
 import { useId, useState } from 'react'
 import { usePlaceSearch, type Place } from '../lib/api'
+import { errText } from '../lib/format'
 
 export function PlacePicker({ label, onPick, placeholder = 'Start typing a city or town' }: {
   label: string; onPick: (p: Place) => void; placeholder?: string
 }) {
   const [q, setQ] = useState('')
   const id = useId()
-  const { data, isFetching } = usePlaceSearch(q)
+  const { data, isFetching, error } = usePlaceSearch(q)
   return (
     <div className="field">
       <label htmlFor={id} className="label" style={{ margin: 0 }}>{label}</label>
@@ -23,6 +24,8 @@ export function PlacePicker({ label, onPick, placeholder = 'Start typing a city 
             </button>
           ))}
           {!isFetching && data?.length === 0 && <p className="small muted" style={{ margin: 12 }}>No matches.</p>}
+          {isFetching && !data && <p className="small muted" style={{ margin: 12 }}>Searching…</p>}
+          {error && <p className="error" role="alert" style={{ margin: 8 }}>{errText(error)}</p>}
         </div>
       )}
     </div>

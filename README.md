@@ -57,10 +57,11 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…08_proper_boltstack.sql` | Proper BoltStack source of truth (`pbs` schema) + public verification |
 | `supabase/migrations/…09_proving_ground.sql` | Aggregate stats for municipalities/police, opt-out, host track record |
 | `supabase/migrations/…10_geo.sql` | Places, home city, event area point, near-me search (home / chosen city / device) |
+| `supabase/migrations/…12_api_grants.sql` | Explicit Data API privileges (new Supabase projects don't auto-grant) |
 | `supabase/migrations/…11_place_seed.sql` | 17,343 US cities and towns (GeoNames, CC BY 4.0 — attribution required in the app) |
 | `apps/web/` | The web app (PWA) — see `apps/web/README.md` |
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
-| `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 113 assertions across everything above, incl. must-fail and tamper checks |
+| `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 120 assertions across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy from `main` after tests pass |
