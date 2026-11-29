@@ -183,73 +183,73 @@ house style — docs/sql-style.md):
 ```sql
 -- 1. Find the accounts (both should come back)
 SELECT
-    "users"."email" "Email"
-    , "rider"."handle" "Handle"
+    users.email AS "Email"
+    , rider.handle AS "Handle"
 FROM
-    "auth"."users"
-    INNER JOIN "public"."rider" ON "users"."id" = "rider"."auth_subject"
+    auth.users
+    INNER JOIN public.rider ON users.id = rider.auth_subject
 WHERE
-    LOWER("users"."email") IN ('admin@example.com', 'staff@example.com');
+    LOWER(users.email) IN ('admin@example.com', 'staff@example.com');
 
 -- 2. Grant. Roles: platform_staff = app_admin | moderator;  pbs.staff = pbs_admin | stamper
 BEGIN;
 
-INSERT INTO "public"."platform_staff"
+INSERT INTO public.platform_staff
 (
-    "rider_id"
-    , "role"
+    rider_id
+    , role
 )
 SELECT
-    "rider"."rider_id"
-    , CAST ( 'app_admin' AS "public"."staff_role" )
+    rider.rider_id
+    , CAST ( 'app_admin' AS public.staff_role )
 FROM
-    "auth"."users"
-    INNER JOIN "public"."rider" ON "users"."id" = "rider"."auth_subject"
+    auth.users
+    INNER JOIN public.rider ON users.id = rider.auth_subject
 WHERE
-    LOWER("users"."email") = 'admin@example.com'
+    LOWER(users.email) = 'admin@example.com'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO "pbs"."staff"
+INSERT INTO pbs.staff
 (
-    "rider_id"
-    , "role"
+    rider_id
+    , role
 )
 SELECT
-    "rider"."rider_id"
-    , CAST ( 'pbs_admin' AS "pbs"."staff_role" )
+    rider.rider_id
+    , CAST ( 'pbs_admin' AS pbs.staff_role )
 FROM
-    "auth"."users"
-    INNER JOIN "public"."rider" ON "users"."id" = "rider"."auth_subject"
+    auth.users
+    INNER JOIN public.rider ON users.id = rider.auth_subject
 WHERE
-    LOWER("users"."email") = 'admin@example.com'
-ON CONFLICT ("rider_id", "role") DO UPDATE
+    LOWER(users.email) = 'admin@example.com'
+ON CONFLICT (rider_id, role) DO UPDATE
 SET
-    "revoked_at" = NULL;
+    revoked_at = NULL;
 
 COMMIT;
 
 -- 3. Check who holds what
 SELECT
-    "rider"."handle" "Handle"
-    , CAST ( "platform_staff"."role" AS TEXT ) "Role"
-    , 'platform' "Area"
+    rider.handle AS "Handle"
+    , CAST ( platform_staff.role AS TEXT ) AS "Role"
+    , 'platform' AS "Area"
 FROM
-    "public"."platform_staff"
-    INNER JOIN "public"."rider" ON "platform_staff"."rider_id" = "rider"."rider_id"
+    public.platform_staff
+    INNER JOIN public.rider ON platform_staff.rider_id = rider.rider_id
 UNION ALL
 SELECT
-    "rider"."handle"
-    , CAST ( "staff"."role" AS TEXT )
+    rider.handle
+    , CAST ( staff.role AS TEXT )
     , 'pbs'
 FROM
-    "pbs"."staff"
-    INNER JOIN "public"."rider" ON "staff"."rider_id" = "rider"."rider_id"
+    pbs.staff
+    INNER JOIN public.rider ON staff.rider_id = rider.rider_id
 WHERE
-    "staff"."revoked_at" IS NULL;
+    staff.revoked_at IS NULL;
 ```
 
 Once a PBS admin exists, more stampers can be granted with `fn_pbs_grant_role` (no screen for it yet).
-To take a role away: `DELETE FROM "public"."platform_staff" WHERE …` / `UPDATE "pbs"."staff" SET "revoked_at" = NOW() WHERE …`.
+To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs.staff SET revoked_at = NOW() WHERE …`.
 
 ## Next up
 

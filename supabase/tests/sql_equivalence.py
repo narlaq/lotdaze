@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove two sets of migrations build the same database.
 
-Used for formatting-only changes (the NPB style restyle). Builds a fresh database from each
+Used for formatting-only changes (the SQL style restyles, docs/sql-style.md). Builds a fresh database from each
 migration folder, then checks:
 
   1. Schema: pg_dump of public, private, pbs and storage, with function bodies masked, must match
@@ -83,24 +83,24 @@ def schema_dump(db):
 # ---- 2. function bodies ------------------------------------------------------------------------
 FUNCS = """
 SELECT
-    CAST ( "pg_proc"."oid" AS REGPROCEDURE ) "signature"
-    , "pg_language"."lanname" "language"
-    , "pg_proc"."prokind" "kind"
-    , "pg_proc"."prosrc" "body"
-    , pg_get_functiondef("pg_proc"."oid") "definition"
+    CAST ( pg_proc.oid AS REGPROCEDURE ) AS signature
+    , pg_language.lanname AS language
+    , pg_proc.prokind AS kind
+    , pg_proc.prosrc AS body
+    , pg_get_functiondef(pg_proc.oid) AS definition
 FROM
-    "pg_catalog"."pg_proc"
-    INNER JOIN "pg_catalog"."pg_namespace" ON "pg_proc"."pronamespace" = "pg_namespace"."oid"
-    INNER JOIN "pg_catalog"."pg_language" ON "pg_proc"."prolang" = "pg_language"."oid"
+    pg_catalog.pg_proc
+    INNER JOIN pg_catalog.pg_namespace ON pg_proc.pronamespace = pg_namespace.oid
+    INNER JOIN pg_catalog.pg_language ON pg_proc.prolang = pg_language.oid
 WHERE
-    "pg_namespace"."nspname" IN ('public', 'private', 'pbs', 'storage')
+    pg_namespace.nspname IN ('public', 'private', 'pbs', 'storage')
     AND NOT EXISTS
     (
         SELECT 1
-        FROM "pg_catalog"."pg_depend"
+        FROM pg_catalog.pg_depend
         WHERE
-            "pg_depend"."objid" = "pg_proc"."oid"
-            AND "pg_depend"."deptype" = 'e'
+            pg_depend.objid = pg_proc.oid
+            AND pg_depend.deptype = 'e'
     )
 """
 
@@ -286,27 +286,27 @@ def compare_functions(old, new):
 OBJECTS = """
 SELECT json_build_object(
     'views', (
-        SELECT json_object_agg("pg_namespace"."nspname" || '.' || "pg_class"."relname"
-            , pg_get_viewdef("pg_class"."oid"))
+        SELECT json_object_agg(pg_namespace.nspname || '.' || pg_class.relname
+            , pg_get_viewdef(pg_class.oid))
         FROM
-            "pg_catalog"."pg_class"
-            INNER JOIN "pg_catalog"."pg_namespace" ON "pg_class"."relnamespace" = "pg_namespace"."oid"
+            pg_catalog.pg_class
+            INNER JOIN pg_catalog.pg_namespace ON pg_class.relnamespace = pg_namespace.oid
         WHERE
-            "pg_class"."relkind" IN ('v', 'm')
-            AND "pg_namespace"."nspname" IN ('public', 'private', 'pbs', 'storage')
+            pg_class.relkind IN ('v', 'm')
+            AND pg_namespace.nspname IN ('public', 'private', 'pbs', 'storage')
     )
     , 'policies', (
-        SELECT json_object_agg("pg_policies"."schemaname" || '.' || "pg_policies"."tablename"
-            || ' ' || "pg_policies"."policyname"
-            , json_build_array("pg_policies"."permissive", "pg_policies"."roles", "pg_policies"."cmd"
-                , "pg_policies"."qual", "pg_policies"."with_check"))
-        FROM "pg_catalog"."pg_policies"
-        WHERE "pg_policies"."schemaname" IN ('public', 'private', 'pbs', 'storage')
+        SELECT json_object_agg(pg_policies.schemaname || '.' || pg_policies.tablename
+            || ' ' || pg_policies.policyname
+            , json_build_array(pg_policies.permissive, pg_policies.roles, pg_policies.cmd
+                , pg_policies.qual, pg_policies.with_check))
+        FROM pg_catalog.pg_policies
+        WHERE pg_policies.schemaname IN ('public', 'private', 'pbs', 'storage')
     )
     , 'tables', (
-        SELECT json_agg(DISTINCT "pg_class"."relname")
-        FROM "pg_catalog"."pg_class"
-        WHERE "pg_class"."relkind" IN ('r', 'v', 'm', 'p', 'f')
+        SELECT json_agg(DISTINCT pg_class.relname)
+        FROM pg_catalog.pg_class
+        WHERE pg_class.relkind IN ('r', 'v', 'm', 'p', 'f')
     )
 )
 """
@@ -332,6 +332,56 @@ def compare_objects(old, new):
             elif kind == "policies" and (a[name][:3] != b[name][:3]
                                          or [expr(x) for x in a[name][3:]] != [expr(x) for x in b[name][3:]]):
                 problems.append(f"policy {name}: differs")
+    return problems
+
+
+# ---- 2c. output columns: what the app reads must keep its names, types and order ---------------
+COLUMNS = """
+SELECT json_build_object(
+    'view_columns', (
+        SELECT json_object_agg(view_name, view_columns)
+        FROM (
+            SELECT
+                namespace.nspname || '.' || class.relname AS view_name
+                , json_agg(attribute.attname || ' ' || format_type(attribute.atttypid, attribute.atttypmod)
+                    ORDER BY attribute.attnum) AS view_columns
+            FROM
+                pg_class class
+                INNER JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+                INNER JOIN pg_attribute attribute ON attribute.attrelid = class.oid
+            WHERE
+                class.relkind IN ('v', 'm')
+                AND namespace.nspname IN ('public', 'private', 'pbs')
+                AND attribute.attnum > 0
+                AND NOT attribute.attisdropped
+            GROUP BY
+                namespace.nspname
+                , class.relname
+        ) views
+    )
+    , 'function_results', (
+        SELECT json_object_agg(CAST ( proc.oid AS REGPROCEDURE ),
+            json_build_array(pg_get_function_result(proc.oid), pg_get_function_arguments(proc.oid)))
+        FROM
+            pg_proc proc
+            INNER JOIN pg_namespace namespace ON namespace.oid = proc.pronamespace
+        WHERE namespace.nspname IN ('public', 'private', 'pbs')
+    )
+)
+"""
+
+
+def output_columns(db):
+    return json.loads(psql(db, "-At", "-c", COLUMNS))
+
+
+def compare_columns(old, new):
+    problems = []
+    for kind in ("view_columns", "function_results"):
+        a, b = old[kind] or {}, new[kind] or {}
+        for name in sorted(set(a) | set(b)):
+            if a.get(name) != b.get(name):
+                problems.append(f"{kind[:-1].replace('_', ' ')} {name}: {a.get(name)} -> {b.get(name)}")
     return problems
 
 
@@ -378,6 +428,14 @@ def main():
     problems = compare_objects(oa, ob)
     print(f"Views ({len(oa['views'] or {})}) and policies ({len(oa['policies'] or {})}): "
           f"{'identical parse trees' if not problems else 'DIFFERENT'}")
+    for p in problems:
+        print("    " + p)
+    ok = ok and not problems
+
+    ca, cb = output_columns("equiv_old"), output_columns("equiv_new")
+    problems = compare_columns(ca, cb)
+    print(f"Output columns ({len(ca['view_columns'] or {})} views, {len(ca['function_results'] or {})} functions): "
+          f"{'identical names, types and order' if not problems else 'DIFFERENT'}")
     for p in problems:
         print("    " + p)
     ok = ok and not problems

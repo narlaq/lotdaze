@@ -5,12 +5,12 @@
 -- licensed CC BY 4.0 — attribution: "Place data © GeoNames (geonames.org), CC BY 4.0".
 -- 17343 places. Coordinates rounded to 4 decimals (~11 m) — these are town centers.
 -- =============================================================================
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Bay Minette','AL',30.8830,-87.7730)
@@ -1013,12 +1013,12 @@ VALUES
     , ('Miami Gardens','FL',25.9798,-80.2026)
     , ('Miami Gardens','FL',25.9420,-80.2456)
     , ('Miami Lakes','FL',25.9087,-80.3087);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Miami Shores','FL',25.8632,-80.1928)
@@ -2021,12 +2021,12 @@ VALUES
     , ('McCordsville','IN',39.9081,-85.9228)
     , ('Melody Hill','IN',38.0262,-87.5159)
     , ('Meridian Hills','IN',39.8900,-86.1572);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Middlebury','IN',39.2642,-87.1189)
@@ -3029,12 +3029,12 @@ VALUES
     , ('Lakeland','MD',39.2582,-76.6508)
     , ('Landover','MD',38.9340,-76.8966)
     , ('Landover Hills','MD',38.9432,-76.8922);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Langley Park','MD',38.9887,-76.9814)
@@ -4037,12 +4037,12 @@ VALUES
     , ('Mebane','NC',36.0960,-79.2670)
     , ('Midland','NC',35.2274,-80.5006)
     , ('Midway','NC',35.9535,-80.2181);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Millers Creek','NC',36.1893,-81.2376)
@@ -5045,12 +5045,12 @@ VALUES
     , ('Spring Grove','PA',39.8745,-76.8658)
     , ('Springfield','PA',39.9307,-75.3202)
     , ('Spruce Hill','PA',39.9527,-75.2103);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Spry','PA',39.9184,-76.6850)
@@ -6053,12 +6053,12 @@ VALUES
     , ('Lacy-Lakeview','TX',31.6293,-97.1028)
     , ('Lago Vista','TX',30.4602,-97.9883)
     , ('Laguna Heights','TX',26.0801,-97.2539);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Laguna Park','TX',31.8593,-97.3797)
@@ -7061,12 +7061,12 @@ VALUES
     , ('Revere','MA',42.4084,-71.0120)
     , ('West Barnstable','MA',41.7057,-70.3745)
     , ('Alfred','ME',43.4765,-70.7184);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Danbury','CT',41.3948,-73.4540)
@@ -8069,12 +8069,12 @@ VALUES
     , ('Bass Lake','IN',41.2073,-86.6020)
     , ('Battle Ground','IN',40.5084,-86.8417)
     , ('Berne','IN',40.6578,-84.9519);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Bluffton','IN',40.7387,-85.1716)
@@ -9077,12 +9077,12 @@ VALUES
     , ('Gladwin','MI',43.9808,-84.4864)
     , ('Goodrich','MI',42.9170,-83.5063)
     , ('Grand Blanc','MI',42.9275,-83.6299);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Grand Haven','MI',43.0631,-86.2284)
@@ -10085,12 +10085,12 @@ VALUES
     , ('Woodstock','NH',43.9776,-71.6851)
     , ('Woodsville','NH',44.1523,-72.0373)
     , ('Allendale','NJ',41.0415,-74.1290);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Allentown','NJ',40.1779,-74.5835)
@@ -11093,12 +11093,12 @@ VALUES
     , ('Newark','NY',43.0467,-77.0952)
     , ('Newburgh','NY',41.5034,-74.0104)
     , ('Newfane','NY',43.2867,-78.7103);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Niagara Falls','NY',43.0945,-79.0567)
@@ -12101,12 +12101,12 @@ VALUES
     , ('Dresher','PA',40.1409,-75.1668)
     , ('DuBois','PA',41.1192,-78.7600)
     , ('Dublin','PA',40.3718,-75.2016);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Duboistown','PA',41.2226,-77.0369)
@@ -13109,12 +13109,12 @@ VALUES
     , ('Eagle River','WI',45.9172,-89.2443)
     , ('East Troy','WI',42.7853,-88.4051)
     , ('Easton','WI',43.8380,-89.8068);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Eau Claire','WI',44.8113,-91.4985)
@@ -14117,12 +14117,12 @@ VALUES
     , ('Le Grand','CA',37.2285,-120.2482)
     , ('Lebec','CA',34.8416,-118.8648)
     , ('Lemon Grove','CA',32.7426,-117.0314);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Lemoore','CA',36.3008,-119.7829)
@@ -15125,12 +15125,12 @@ VALUES
     , ('Seth Ward','TX',34.2117,-101.6902)
     , ('Shallowater','TX',33.6890,-101.9982)
     , ('Shamrock','TX',35.2142,-100.2490);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Sierra Blanca','TX',31.1746,-105.3572)
@@ -16133,12 +16133,12 @@ VALUES
     , ('Grandview','WA',46.2510,-119.9017)
     , ('Granger','WA',46.3421,-120.1873)
     , ('Granite Falls','WA',47.8901,-120.2137);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Granite Falls','WA',48.0840,-121.9687)
@@ -17141,12 +17141,12 @@ VALUES
     , ('Heritage Lake','IN',39.7278,-86.7102)
     , ('Watchtower','NY',41.6378,-74.2603)
     , ('Cherry Creek','CO',39.6110,-104.8610);
-INSERT INTO "public"."place"
+INSERT INTO public.place
 (
-    "name"
-    , "state"
-    , "latitude"
-    , "longitude"
+    name
+    , state
+    , latitude
+    , longitude
 )
 VALUES
     ('Holly Hills','CO',39.6676,-104.9180)
