@@ -11,8 +11,11 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
   the front end is a thin client. Lucas works mainly in SQL — explain front-end pieces plainly.
 - **Schema changes = new migration file** in `supabase/migrations/` (timestamp-prefixed, never edit
   one that has been deployed). Never change the schema directly in the Supabase dashboard.
+- **Branches: `feature/*` → `develop` → `uat` → `main`** (docs/branching.md). `develop` is the default;
+  every change is a PR into it. Promote `develop → uat` to deploy; `main` is production (not set up yet).
 - **Deploys go through GitHub Actions** (`.github/workflows/database.yml`): tests on every push/PR,
-  `supabase db push --remote` from main after tests pass.
+  `supabase db push` to the UAT project from `uat` (and to prod from `main`, once it exists) after tests pass.
+  The web app deploys from `uat` via Cloudflare Workers Builds.
 - **Every new rule gets an assertion** in `supabase/tests/scenario_test.sql` (`pg_temp.expect`).
 - Keep all project context in this repo (this file + README) so any Claude session can pick it up.
 
@@ -106,6 +109,8 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   function's stored text to the restyled form (formatting only) so the live database matches the repo.
   021: same again for the revised style (unquoted names, AS on column aliases); 001–020 restyled to match.
   Scenario test: 215 checks.
+  Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
+  lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
   sticker-bombed garage adopted.
@@ -131,7 +136,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   report-a-rider UI, crew search/discovery, crew logos, PBS logging/witness/stamp screens, notifications/push.
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
-- Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
+- Next: lot permission build-out (plan + questions in docs/permissions.md). Then import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
   data file; decide which PBS partials show publicly; Storage for permission docs; video later.
 - Name: **LotDaze**, adopted 2026-11-29. A web search found no other app, brand, or social account
   using it, and lotdaze.com looked unregistered. Not yet checked in the USPTO trademark database.
