@@ -6,7 +6,8 @@ import { errText } from '../lib/format'
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
 
-export function Crews() {
+/** Crews list + start a crew. Shown inside People (embedded) — kept as its own component. */
+export function Crews({ embedded = false }: { embedded?: boolean }) {
   const { data: me } = useMe()
   const orgs = useMyOrgs()
   const convs = useConversations()
@@ -17,9 +18,9 @@ export function Crews() {
   const [policy, setPolicy] = useState<'open' | 'request' | 'invite_only'>('request')
   const chatFor = (orgId?: string | null) => convs.data?.find((c) => c.kind === 'crew' && c.org_id === orgId)?.conversation_id
 
-  return (
-    <main className="page">
-      <div className="row"><div className="grow"><Title size="lg">Crews</Title></div>
+  const body = (
+    <>
+      <div className="row"><div className="grow">{embedded ? <h2 className="label" style={{ margin: 0 }}>My crews</h2> : <Title size="lg">Crews</Title>}</div>
         <button className="btn" onClick={() => setShow(!show)}>{show ? 'Cancel' : 'Start a crew'}</button></div>
 
       {show && (
@@ -58,6 +59,7 @@ export function Crews() {
           {chatFor(o.org_id) && <Link className="btn" style={{ minHeight: 40 }} to={`/messages/${chatFor(o.org_id)}`}>Chat</Link>}
         </div>
       ))}
-    </main>
+    </>
   )
+  return embedded ? body : <main className="page">{body}</main>
 }

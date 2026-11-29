@@ -1,7 +1,10 @@
 # Connections — how riders link up, and who sees what
 
-Status: **proposal** (2026-11-29). Part 1 is how it works today; Part 2 is the recommended design;
-Part 3 is the open decisions for Lucas. Nothing in Part 2 is built yet.
+Status: **built** (migration 015 + People tab, 2026-11-29). Lucas answered Part 3: all six as
+recommended ("rode with" kept as the default circle for now — may pull it back later). Part 1 describes
+the state *before* 015. Not built yet from Part 2: rider profile page, crew pages/join flow,
+"report a rider" in the app (the database `report` table already accepts rider targets),
+and "view my profile as…".
 
 ---
 

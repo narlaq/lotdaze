@@ -64,7 +64,7 @@ export function Home() {
           <div className="stack" style={{ width: '100%' }}>
             <Link to="/host" className="btn paint block">Host a lot day</Link>
             <div className="row">
-              <Link to="/crews" className="btn grow">Find a crew</Link>
+              <Link to="/people?tab=crews" className="btn grow">Find a crew</Link>
               <Link to="/near" className="btn grow">Search farther</Link>
             </div>
           </div>

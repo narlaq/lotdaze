@@ -8,7 +8,6 @@ import { useMe } from './lib/api'
 import { errText } from './lib/format'
 import { supabase } from './lib/supabase'
 import { About } from './pages/About'
-import { Crews } from './pages/Crews'
 import { EventPage } from './pages/EventPage'
 import { Home } from './pages/Home'
 import { Host } from './pages/Host'
@@ -21,6 +20,10 @@ import { EditEvent } from './pages/EditEvent'
 import { Hosting } from './pages/Hosting'
 import { Manage } from './pages/Manage'
 import { Welcome } from './pages/Welcome'
+import { AddByCode } from './pages/AddByCode'
+import { MyCode } from './pages/MyCode'
+import { People } from './pages/People'
+import { Privacy } from './pages/Privacy'
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -35,7 +38,7 @@ function useSession() {
 
 function Shell() {
   const loc = useLocation()
-  const showTabs = ['/', '/crews', '/messages', '/me'].includes(loc.pathname)
+  const showTabs = ['/', '/people', '/messages', '/me'].includes(loc.pathname)
   return (
     <div className="app">
       <Routes>
@@ -49,7 +52,11 @@ function Shell() {
         <Route path="/hosting" element={<Hosting />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/messages/:id" element={<ThreadRoute />} />
-        <Route path="/crews" element={<Crews />} />
+        <Route path="/people" element={<People />} />
+        <Route path="/crews" element={<Navigate to="/people?tab=crews" replace />} />
+        <Route path="/me/code" element={<MyCode />} />
+        <Route path="/me/privacy" element={<Privacy />} />
+        <Route path="/add/:code" element={<AddByCode />} />
         <Route path="/me" element={<Me />} />
         <Route path="/about" element={<About />} />
         <Route path="*" element={<Navigate to="/" replace />} />

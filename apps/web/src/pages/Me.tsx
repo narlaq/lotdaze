@@ -35,6 +35,11 @@ export function Me() {
       </section>
       {editCity && <PlacePicker label="Home city" onPick={(p) => { update.mutate({ home_place_id: p.place_id, home_area: p.label }); setEditCity(false) }} />}
 
+      <Link to="/me/privacy" className="card row" style={{ textDecoration: 'none' }} aria-label="Privacy">
+        <div className="grow"><b>Privacy</b>
+          <div className="small muted">Who can find you, see your details, message you · blocked riders</div></div>
+        <span aria-hidden>›</span>
+      </Link>
       <Link to="/hosting" className="card row" style={{ textDecoration: 'none' }} aria-label="Events you host">
         <div className="grow"><b>Hosting</b>
           <div className="small muted">{upcomingHosted ? `${upcomingHosted} coming up — edit, invite, post updates` : 'Events you host live here'}</div></div>
