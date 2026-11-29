@@ -1385,14 +1385,14 @@ isOneToOne: false
                   ]
                 },"org_member": {
                   Row: {
-                    "created_at": string,"invited_by": string | null,"joined_at": string | null,"org_id": string,"org_member_id": string,"rider_id": string,"role": Database["public"]['Enums']["org_role"],"status": Database["public"]['Enums']["member_status"],"title": string | null,"updated_at": string
+                    "created_at": string,"invited_by": string | null,"joined_at": string | null,"org_id": string,"org_member_id": string,"rider_id": string,"role": Database["public"]['Enums']["org_role"],"show_on_profile": boolean,"status": Database["public"]['Enums']["member_status"],"title": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"invited_by"?: string | null,"joined_at"?: string | null,"org_id": string,"org_member_id"?: string,"rider_id": string,"role"?: Database["public"]['Enums']["org_role"],"status": Database["public"]['Enums']["member_status"],"title"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"invited_by"?: string | null,"joined_at"?: string | null,"org_id": string,"org_member_id"?: string,"rider_id": string,"role"?: Database["public"]['Enums']["org_role"],"show_on_profile"?: boolean,"status": Database["public"]['Enums']["member_status"],"title"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"invited_by"?: string | null,"joined_at"?: string | null,"org_id"?: string,"org_member_id"?: string,"rider_id"?: string,"role"?: Database["public"]['Enums']["org_role"],"status"?: Database["public"]['Enums']["member_status"],"title"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"invited_by"?: string | null,"joined_at"?: string | null,"org_id"?: string,"org_member_id"?: string,"rider_id"?: string,"role"?: Database["public"]['Enums']["org_role"],"show_on_profile"?: boolean,"status"?: Database["public"]['Enums']["member_status"],"title"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2122,7 +2122,7 @@ isOneToOne: false
                   ]
                 },"vw_my_orgs": {
                   Row: {
-                    "avatar_url": string | null,"home_area": string | null,"joined_at": string | null,"member_count": number | null,"membership_status": Database["public"]['Enums']["member_status"],"name": string,"org_id": string,"org_type": string,"parent_org_id": string | null,"parent_org_name": string | null,"role": Database["public"]['Enums']["org_role"],"slug": string,"title": string | null
+                    "avatar_url": string | null,"home_area": string | null,"joined_at": string | null,"member_count": number | null,"membership_status": Database["public"]['Enums']["member_status"],"name": string,"org_id": string,"org_type": string,"parent_org_id": string | null,"parent_org_name": string | null,"role": Database["public"]['Enums']["org_role"],"show_on_profile": boolean,"slug": string,"title": string | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -2142,7 +2142,7 @@ isOneToOne: false
                   ]
                 },"vw_rider_profile": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"display_name": string | null,"garage": Json | null,"handle": string,"home_area": string | null,"instagram": string | null,"is_friend": boolean | null,"rider_id": string,"riding_styles": (string)[] | null,"rode_with": boolean | null
+                    "avatar_url": string | null,"bio": string | null,"crews": Json | null,"display_name": string | null,"garage": Json | null,"handle": string,"home_area": string | null,"instagram": string | null,"is_friend": boolean | null,"relation": string | null,"rider_id": string,"riding_styles": (string)[] | null,"rode_with": boolean | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -2389,6 +2389,7 @@ isOneToOne: false
 "org_member_id": string,
 "rider_id": string,
 "role": Database["public"]['Enums']["org_role"],
+"show_on_profile": boolean,
 "status": Database["public"]['Enums']["member_status"],
 "title": string | null,
 "updated_at": string
@@ -2408,6 +2409,7 @@ isOneToOne: false
 "org_member_id": string,
 "rider_id": string,
 "role": Database["public"]['Enums']["org_role"],
+"show_on_profile": boolean,
 "status": Database["public"]['Enums']["member_status"],
 "title": string | null,
 "updated_at": string
@@ -2641,6 +2643,7 @@ isOneToOne: false
 "org_member_id": string,
 "rider_id": string,
 "role": Database["public"]['Enums']["org_role"],
+"show_on_profile": boolean,
 "status": Database["public"]['Enums']["member_status"],
 "title": string | null,
 "updated_at": string
@@ -2739,6 +2742,7 @@ isOneToOne: false
 "org_member_id": string,
 "rider_id": string,
 "role": Database["public"]['Enums']["org_role"],
+"show_on_profile": boolean,
 "status": Database["public"]['Enums']["member_status"],
 "title": string | null,
 "updated_at": string
@@ -2757,6 +2761,9 @@ isOneToOne: false
                            },
 "fn_set_org_stats_sharing":
 { Args: { "p_org": string,"p_share": boolean }; Returns: undefined
+                           },
+"fn_show_crew_on_profile":
+{ Args: { "p_org": string,"p_show": boolean }; Returns: undefined
                            },
 "fn_start_dm":
 { Args: { "p_other": string }; Returns: {

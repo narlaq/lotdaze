@@ -24,6 +24,7 @@ import { AddByCode } from './pages/AddByCode'
 import { MyCode } from './pages/MyCode'
 import { People } from './pages/People'
 import { Privacy } from './pages/Privacy'
+import { RiderProfile } from './pages/RiderProfile'
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -57,6 +58,7 @@ function Shell() {
         <Route path="/me/code" element={<MyCode />} />
         <Route path="/me/privacy" element={<Privacy />} />
         <Route path="/add/:code" element={<AddByCode />} />
+        <Route path="/r/:handle" element={<RiderProfile />} />
         <Route path="/me" element={<Me />} />
         <Route path="/about" element={<About />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -80,8 +82,9 @@ function Gate() {
     <div className="app"><main className="page no-tabs">
       <h1 className="tag lg">Hold up</h1>
       <p className="error" role="alert">Couldn't load your profile: {errText(me.error)}</p>
+      <p className="small muted" style={{ margin: 0 }}>If the app was just updated, reloading picks up the new version.</p>
       <div className="row">
-        <button className="btn paint grow" onClick={() => me.refetch()}>Try again</button>
+        <button className="btn paint grow" onClick={() => window.location.reload()}>Reload</button>
         <button className="btn grow" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
     </main></div>
