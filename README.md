@@ -61,10 +61,11 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…11_place_seed.sql` | 17,343 US cities and towns (GeoNames, CC BY 4.0 — attribution required in the app) |
 | `apps/web/` | The web app (PWA) — see `apps/web/README.md` |
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
-| `supabase/tests/scenario_test.sql` | 6-rider walkthrough, 120 assertions across everything above, incl. must-fail and tamper checks |
+| `supabase/tests/scenario_test.sql` | Rider walkthrough, 215 checks across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
-| `.github/workflows/database.yml` | Test every change; deploy from `main` after tests pass |
+| `.github/workflows/database.yml` | Test every change; deploy `uat` to the UAT project (and `main` to prod, once it exists) after tests pass |
+| `docs/branching.md` | dev / UAT / production branches and how a change gets promoted |
 | `CLAUDE.md` | Working notes so any Claude session can pick the project up |
 
 ## Workflow functions (the write API)
@@ -107,12 +108,13 @@ The test job runs on every push and PR right away. The deploy job is skipped unt
    7. Don't create a *legacy* (full-account) token for this, and never paste the token in a file in the repo.
 3. In this repo: **Settings → Secrets and variables → Actions**
    - *Secrets*: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`
-   - *Variables*: `SUPABASE_PROJECT_ID` = the project ref
+   - *Variables*: `UAT_SUPABASE_PROJECT_ID` = the project ref (the current project is UAT;
+     production gets `PROD_SUPABASE_PROJECT_ID` later — see docs/branching.md)
 4. **Pooler host**: the deploy connects through Supabase's IPv4 *session pooler* (GitHub's runners
    only speak IPv4). Its host is set as `SUPABASE_POOLER_HOST` in `.github/workflows/database.yml`
    (Supabase → **Connect** → Session pooler → `host`). The workflow builds the connection string
    from that, the project ref, and the `SUPABASE_DB_PASSWORD` secret (any characters are fine).
-5. Re-run the **Database** workflow (Actions tab → Run workflow) or push any change under `supabase/`.
+5. Re-run the **Database** workflow on `uat` (Actions tab → Run workflow) or push a change under `supabase/` to `uat`.
 
 ## Web app hosting (Cloudflare Workers — free, already where recd-it.app's DNS lives)
 
@@ -133,7 +135,9 @@ address (single-page app). Setup, once:
    Redirect URLs add `https://lotdaze.recd-it.app/**`, `http://localhost:5173/**` and
    `https://*-lotdaze.*.workers.dev/**` (preview builds).
 
-Every push to `main` then rebuilds and redeploys; with preview builds on, pull requests get a preview URL.
+6. The Worker → **Settings → Build → Branch control**: production branch **`uat`** (docs/branching.md).
+
+Every push to `uat` then rebuilds and redeploys; every other branch (and pull request) gets a preview URL.
 GitHub Actions (`web.yml`) separately typechecks, tests and builds every change.
 
 ## Sign-in (email: code + link)

@@ -1,10 +1,11 @@
 name: Web app
 
 # Typecheck, unit tests and a production build of apps/web on every change.
-# Hosting (Cloudflare Pages) builds and publishes on its own from main — see README.
+# Hosting (Cloudflare Workers Builds) builds and publishes on its own: uat -> lotdaze.recd-it.app,
+# other branches -> preview URLs (docs/branching.md).
 on:
   push:
-    branches: [main]
+    branches: [develop, uat, main]
     paths: ['apps/web/**', '.github/workflows/web.yml']
   pull_request:
     paths: ['apps/web/**', '.github/workflows/web.yml']
@@ -16,7 +17,7 @@ jobs:
       run:
         working-directory: apps/web
     env:
-      # Placeholders: the build only needs them to exist. Real values live in Cloudflare Pages.
+      # Placeholders: the build only needs them to exist. Real values live in Cloudflare.
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_ANON_KEY: build-check-placeholder
     steps:
