@@ -39,6 +39,8 @@ $$ SELECT set_config('request.jwt.claim.sub', p_sub, false) $$;
 
 SET client_min_messages = notice;
 SET ROLE authenticated;
+-- Tests call internal helpers like fn_me() directly. The app can't: `private` isn't exposed by the API.
+SET search_path = public, private, extensions;
 
 SELECT pg_temp.as_rider(:A); SELECT FROM fn_create_profile('ace_wheelies', true, true,  p_display_name => 'Ace', p_home_area =>  'Kalamazoo, MI');
 SELECT pg_temp.as_rider(:B); SELECT FROM fn_create_profile('bree636', true, true,       p_display_name => 'Bree', p_home_area => 'Portage, MI');
@@ -541,7 +543,7 @@ UPDATE rider SET home_place_id = (SELECT place_id FROM fn_search_places('Portage
 SELECT pg_temp.as_rider(:A);
 UPDATE rider SET home_place_id = (SELECT place_id FROM fn_search_places('Kalamazoo', 'MI') LIMIT 1) WHERE rider_id = fn_me();
 SELECT FROM fn_create_event('LOT_DAY', 'Kzoo Spot A', now() + interval '4 days', 'Kalamazoo, MI', p_visibility => 'public',
-    p_place_name => 'North lot', p_latitude => 42.3300, p_longitude => -85.5900);
+    p_location_requires_rsvp => false, p_place_name => 'North lot', p_latitude => 42.3300, p_longitude => -85.5900);
 SELECT FROM fn_create_event('LOT_DAY', 'Kzoo Spot B', now() + interval '5 days', 'Kalamazoo, MI', p_visibility => 'public',
     p_place_name => 'South lot', p_latitude => 42.2400, p_longitude => -85.6100, p_location_reveal_at => now() + interval '4 days');
 SELECT FROM fn_create_event('HANG_OUT', 'Kzoo Friends Only', now() + interval '6 days', 'Kalamazoo, MI', p_visibility => 'friends');
@@ -603,6 +605,92 @@ BEGIN
     PERFORM * FROM fn_pbs_my_awards();
     RAISE NOTICE 'pass: every read the web app makes is allowed for a signed-in rider';
 END $$;
+
+-- =============================================================================
+-- 18. PRIVATE BY DEFAULT + RESERVED NAMES + PRIVATE HELPERS (013)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Quiet Lot Day', now() + interval '2 days', 'Kalamazoo, MI',
+    p_place_name => 'Behind the old Meijer');
+SELECT pg_temp.expect('a new event is invite-only unless the host opens it up',
+    (SELECT visibility FROM event WHERE title = 'Quiet Lot Day'), 'invite_only'::event_visibility);
+SELECT pg_temp.expect('a new event keeps the spot behind an RSVP by default',
+    (SELECT location_requires_rsvp FROM event WHERE title = 'Quiet Lot Day'), true);
+SELECT pg_temp.expect_error('crew-only needs a crew host',
+    $q$SELECT fn_create_event('LOT_DAY', 'Bad Crew Day', now() + interval '2 days', 'Kalamazoo, MI', p_visibility => 'org')$q$,
+    'hosted as a crew');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('a friend does not see an invite-only event they were not invited to',
+    (SELECT count(*) FROM vw_upcoming_events WHERE title = 'Quiet Lot Day'), 0::bigint);
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_invite_to_event((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'),
+                               p_rider => (SELECT rider_id FROM ids WHERE handle = 'bree636'));
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('invited: sees the event, not the spot',
+    (SELECT location_visible FROM vw_upcoming_events WHERE title = 'Quiet Lot Day'), false);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Quiet Lot Day'), 'going', p_ack_rules => true);
+SELECT pg_temp.expect('invited + going: spot shows',
+    (SELECT place_name FROM vw_upcoming_events WHERE title = 'Quiet Lot Day'), 'Behind the old Meijer');
+SELECT pg_temp.expect_error('a guest cannot pass along invites to a private event',
+    format('SELECT fn_invite_to_event(%L, p_rider => %L)', (SELECT event_id FROM event WHERE title = 'Quiet Lot Day'),
+           (SELECT rider_id FROM ids WHERE handle = 'cole.12oclock')), 'only the host');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_revoke_event_invite((SELECT event_invite_id FROM event_invite i JOIN event e USING (event_id)
+                               WHERE e.title = 'Quiet Lot Day' AND i.invited_rider_id = (SELECT rider_id FROM ids WHERE handle = 'bree636')));
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('revoked invite: the event (and spot) disappear even after an RSVP',
+    (SELECT count(*) FROM vw_upcoming_events WHERE title = 'Quiet Lot Day'), 0::bigint);
+
+-- Crew-hosted, invite-only: crew members don't see it until the crew is invited.
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_join_org((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'));
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_review_join_request((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'),
+                                   (SELECT rider_id FROM ids WHERE handle = 'bree636'), true);
+SELECT FROM fn_create_event('RIDE_OUT', 'Crew Secret Ride', now() + interval '3 days', 'Kalamazoo, MI',
+    p_host_org_id => (SELECT org_id FROM org WHERE slug = 'kzoo-stunt'));
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('crew member does not see the crew''s invite-only event',
+    (SELECT count(*) FROM vw_upcoming_events WHERE title = 'Crew Secret Ride'), 0::bigint);
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_invite_to_event((SELECT event_id FROM event WHERE title = 'Crew Secret Ride'),
+                               p_org => (SELECT org_id FROM org WHERE slug = 'kzoo-stunt'));
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('inviting the whole crew lets members see it',
+    (SELECT count(*) FROM vw_upcoming_events WHERE title = 'Crew Secret Ride'), 1::bigint);
+
+-- Public events: guests who are going may bring people.
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('BIKE_NIGHT', 'Open Bike Night', now() + interval '4 days', 'Kalamazoo, MI', p_visibility => 'public');
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM event WHERE title = 'Open Bike Night'), 'going', p_ack_rules => true);
+SELECT pg_temp.expect('a going guest can invite someone to a public event',
+    (fn_invite_to_event((SELECT event_id FROM event WHERE title = 'Open Bike Night'),
+                        p_rider => (SELECT rider_id FROM ids WHERE handle = 'cole.12oclock'))).status, 'sent'::invite_status);
+
+-- Reserved names: nobody signs up as staff or as the platform.
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('handle "Platform_Admin" is reserved',
+    $q$UPDATE rider SET handle = 'Platform_Admin' WHERE rider_id = fn_me()$q$, 'reserved');
+SELECT pg_temp.expect_error('look-alike "L0t.Daze" is reserved',
+    $q$UPDATE rider SET handle = 'L0t.Daze' WHERE rider_id = fn_me()$q$, 'reserved');
+SELECT pg_temp.expect_error('"adm1n_kzoo" is reserved',
+    $q$UPDATE rider SET handle = 'adm1n_kzoo' WHERE rider_id = fn_me()$q$, 'reserved');
+SELECT pg_temp.expect_error('crew slug "lotdaze-official" is reserved',
+    $q$SELECT fn_create_org('LotDaze Official', 'lotdaze-official', 'crew', 'request')$q$, 'reserved');
+
+-- Internal helpers live in `private` (not exposed by the API).
+RESET ROLE;
+SELECT pg_temp.expect('ordinary handles are fine',
+    private.fn_is_reserved_name('cole.12oclock') OR private.fn_is_reserved_name('dre_stoppies') OR private.fn_is_reserved_name('bree636'), false);
+SELECT pg_temp.expect('no internal helpers left in public',
+    (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname IN ('fn_me','fn_require_me','fn_are_friends','fn_is_blocked','fn_org_role',
+        'fn_is_org_admin','fn_can_see_event','fn_can_see_location','fn_can_manage_event','fn_is_staff','fn_setting',
+        'fn_run_chat_lifecycle','fn_miles','fn_audit_row')), 0::bigint);
+SELECT pg_temp.expect('riders still cannot run the purge job',
+    has_function_privilege('authenticated', 'private.fn_run_chat_lifecycle()', 'EXECUTE'), false);
+SET ROLE authenticated;
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
