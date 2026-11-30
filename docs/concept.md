@@ -74,7 +74,8 @@ exist on their own; they can be linked, and either can exist without the other.
   written to an **append-only ledger** where each entry carries a fingerprint (SHA-256) of the one
   before it — edits after the fact are detectable by `fn_pbs_verify_ledger()`.
 - **Public verification.** Anyone can look up a washer serial or holder code and see what it was
-  earned for, when, how many witnessed it, and who stamped it.
+  earned for, when, how many witnessed it, and when it was stamped (not by whom — that would reveal
+  who is staff). Page plan: docs/boltstack-public.md.
 - **One account per profile.** One active link per holder and per rider, enforced by the database.
 - **Migration** (new account edge cases): confirmed by the old account, *or* approved by a PBS admin
   after a waiting period with a witness statement. Both sides notified; old link archived.

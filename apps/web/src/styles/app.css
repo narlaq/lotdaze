@@ -150,12 +150,29 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 14px; resize: ver
 .ev-meta b.go { color: var(--go); }
 
 /* ---------- chat ---------- */
-.chat { display: flex; flex-direction: column; height: 100dvh; max-width: 560px; margin: 0 auto; }
+/* The chat fills the visible screen; Thread.tsx shrinks it above the phone keyboard (visualViewport).
+   Only .msgs scrolls, so the header and composer stay put. */
+.chat { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-direction: column; height: 100dvh;
+        max-width: 560px; margin: 0 auto; background: var(--ground); overscroll-behavior: contain; }
 .chat header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .chat .strip { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--raised); font-size: 12px; }
-.chat .msgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.chat footer { display: flex; align-items: center; gap: 6px; padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
-               border-top: 1px solid var(--line); background: var(--surface); }
+.chat .msgs-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.chat .msgs { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+              padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.chat .msgs > :first-child { margin-top: auto; }          /* short chats sit at the bottom, near the box */
+.chat footer { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.chat .composer { display: flex; align-items: flex-end; gap: 6px; }
+.chat .composer-box { min-height: 44px; height: 44px; max-height: 150px; border-radius: 22px; padding: 10px 14px; resize: none;
+                      line-height: 1.4; overflow-y: auto; }
+.chat .quote-bar { display: flex; align-items: center; gap: 6px; margin: 0 4px 8px; padding: 6px 4px 6px 10px;
+                   border-left: 3px solid var(--paint); background: var(--raised); border-radius: 8px; }
+.chat .quote-text { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.new-pill { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; z-index: 2; border: 0; border-radius: 999px;
+            padding: 8px 14px; font-weight: 800; background: var(--ink); color: var(--ground); box-shadow: 0 2px 10px rgb(0 0 0 / .25); cursor: pointer; }
+.bubble .quote { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 4px 8px; border: 0; border-left: 3px solid var(--paint);
+                 border-radius: 6px; background: rgb(127 127 127 / .14); color: inherit; font: inherit; font-size: 13px; cursor: pointer;
+                 white-space: normal; }
+.msg.flash .bubble { outline: 3px solid var(--paint); outline-offset: 2px; transition: outline-color .3s; }
 .msg { max-width: 86%; align-self: flex-start; }
 .msg.me { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; }
 .msg .who { margin: 0 6px 3px; font-size: 11.5px; font-weight: 800; color: var(--soft); }
@@ -172,6 +189,10 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 14px; resize: ver
 /* ---------- dialogs ---------- */
 dialog { border: 0; border-radius: 16px; padding: 18px; width: min(92vw, 420px); background: var(--surface); color: var(--ink); }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
+dialog.photo-viewer { width: min(92vw, 540px); padding: 12px; }
+dialog.photo-viewer::backdrop { background: rgba(0, 0, 0, .8); }
+.photo-viewer img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 10px; background: var(--raised); }
+.avatar-btn { border: 0; background: none; padding: 0; border-radius: 50%; cursor: zoom-in; flex: none; line-height: 0; }
 
 /* ---------- misc ---------- */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 8px; }

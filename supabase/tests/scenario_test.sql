@@ -298,6 +298,28 @@ SELECT FROM fn_respond_dm_request((SELECT conversation_id FROM vw_my_conversatio
 SELECT FROM fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'Appreciate it!');
 SELECT pg_temp.expect('accepted DM flows both ways',
     (SELECT count(*) FROM message m JOIN vw_my_conversations v USING (conversation_id) WHERE v.kind = 'dm'), 2::bigint);
+
+-- Quoting stays inside the chat (023).
+RESET ROLE;
+CREATE TEMP TABLE quote_ids AS
+    SELECT
+        (SELECT message_id FROM message WHERE body = 'Saw your stoppies, sick') AS dm_msg
+        , (SELECT message_id FROM message WHERE body = 'Who''s bringing the cones?') AS other_chat_msg;
+GRANT SELECT ON quote_ids TO authenticated;
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('a rider can quote a message in the same chat',
+    (fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'Thanks, been practicing',
+        p_reply_to => (SELECT dm_msg FROM quote_ids))).reply_to_id = (SELECT dm_msg FROM quote_ids), true);
+SELECT pg_temp.expect_error('quoting a message from another chat is refused',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'look at this',
+        p_reply_to => (SELECT other_chat_msg FROM quote_ids))$q$, 'only quote a message from this chat');
+SELECT pg_temp.as_rider(:C);
+SELECT fn_delete_message((SELECT dm_msg FROM quote_ids));
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('a deleted message can''t be quoted',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'what was that?',
+        p_reply_to => (SELECT dm_msg FROM quote_ids))$q$, 'only quote a message from this chat');
 SELECT pg_temp.as_rider(:A);
 SELECT pg_temp.expect_error('cannot DM someone who blocked you',
     $q$SELECT fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))$q$, 'Rider not found');

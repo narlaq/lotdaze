@@ -344,8 +344,8 @@ export function useThread(conversationId: string | undefined) {
 export function useSendMessage(conversationId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: { body: string; kind?: 'text' | 'location' }) =>
-      ok(await supabase.rpc('fn_send_message', { p_conv: conversationId, p_body: v.body, p_kind: v.kind ?? 'text' })),
+    mutationFn: async (v: { body: string; kind?: 'text' | 'location'; replyTo?: string }) =>
+      ok(await supabase.rpc('fn_send_message', { p_conv: conversationId, p_body: v.body, p_kind: v.kind ?? 'text', p_reply_to: v.replyTo })),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['thread', conversationId] })
       qc.invalidateQueries({ queryKey: ['conversations'] })

@@ -2,15 +2,20 @@
 //  - no forward / share / copy: message text can't be selected, and there is no share action
 //  - spot drops (kind 'location') arrive only when the reader may see the event's spot
 //  - event chats go read-only after the event, then disappear (see 007_messaging.sql)
-import { useEffect, useRef, useState } from 'react'
+//  - quotes only point at a message in the same chat (023); the quote is drawn from the original,
+//    so a reader who can't see the original sees "Original message unavailable"
+// Layout: the chat fills the visible screen (above the phone keyboard), the composer stays at the
+// bottom, and only the message list scrolls.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { BackIcon, LockIcon, PinIcon, SendIcon } from '../components/Icons'
+import { BackIcon, CloseIcon, LockIcon, PinIcon, SendIcon } from '../components/Icons'
 import { RsvpControl } from '../components/Rsvp'
 import { TypeSticker } from '../components/Street'
 import { deleteMessage, markRead, reportMessage, useEvent, useEventConversationId, useFriends, useMe, useSendMessage, useThread, type ThreadMessage } from '../lib/api'
 import { errText, fmtDay, fmtDayTime } from '../lib/format'
 import { supabase } from '../lib/supabase'
-import { eventToken, parseMessage } from '../lib/tokens'
+import { eventToken, parseMessage, snippet } from '../lib/tokens'
+import { enterSends, hasTouchKeyboard } from '../lib/composer'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 export function EventThread() {
@@ -18,12 +23,27 @@ export function EventThread() {
   const conv = useEventConversationId(id)
   if (conv.isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
   if (!conv.data) return <main className="page no-tabs"><p className="muted">RSVP going or maybe to join this chat.</p><Link to={`/e/${id}`} className="btn">Back to event</Link></main>
-  return <Thread conversationId={conv.data} backTo={`/e/${id}`} />
+  return <Thread key={conv.data} conversationId={conv.data} backTo={`/e/${id}`} />
 }
 
 export function ThreadRoute() {
   const { id = '' } = useParams()
-  return <Thread conversationId={id} backTo="/messages" />
+  return <Thread key={id} conversationId={id} backTo="/messages" />
+}
+
+/** The part of the screen that's actually visible (shrinks when the phone keyboard opens). */
+function useVisibleViewport() {
+  const [box, setBox] = useState<{ height: number; top: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const on = () => setBox({ height: vv.height, top: vv.offsetTop })
+    on()
+    vv.addEventListener('resize', on)
+    vv.addEventListener('scroll', on)
+    return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on) }
+  }, [])
+  return box
 }
 
 function Thread({ conversationId, backTo }: { conversationId: string; backTo: string }) {
@@ -33,10 +53,18 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
   const { data, isLoading, error } = useThread(conversationId)
   const send = useSendMessage(conversationId)
   const [text, setText] = useState('')
+  const [quote, setQuote] = useState<ThreadMessage | null>(null)
   const [picker, setPicker] = useState<'@' | '#' | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const end = useRef<HTMLDivElement>(null)
+  const [unseen, setUnseen] = useState(0)
+  const [flash, setFlash] = useState<string | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const atBottom = useRef(true)
+  const lastCount = useRef(0)
+  const view = useVisibleViewport()
+  const [touch] = useState(hasTouchKeyboard)
 
   // Live updates: RLS decides which new messages this rider receives.
   useEffect(() => {
@@ -47,10 +75,40 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
     return () => { supabase.removeChannel(ch) }
   }, [conversationId, qc])
 
+  const toBottom = useCallback(() => {
+    const el = list.current
+    if (el) el.scrollTop = el.scrollHeight
+    atBottom.current = true
+    setUnseen(0)
+  }, [])
+
+  // New messages: follow along only if you're already at the bottom (or you sent it). If you've
+  // scrolled up to read, stay put and show "N new".
+  const count = data?.messages.length ?? 0
+  useLayoutEffect(() => {
+    if (!count) return
+    const added = count - lastCount.current
+    const first = lastCount.current === 0
+    lastCount.current = count
+    const mineLast = data?.messages[count - 1]?.sender_id === me?.rider_id
+    if (first || atBottom.current || mineLast) toBottom()
+    else if (added > 0) setUnseen((n) => n + added)
+  }, [count, data?.messages, me?.rider_id, toBottom])
+
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-    markRead(conversationId).then(() => qc.invalidateQueries({ queryKey: ['conversations'] }))
-  }, [data?.messages.length, conversationId, qc])
+    if (count) markRead(conversationId).then(() => qc.invalidateQueries({ queryKey: ['conversations'] }))
+  }, [count, conversationId, qc])
+
+  // The keyboard opening shrinks the list; keep the latest message in view if you were at the bottom.
+  useEffect(() => { if (atBottom.current) toBottom() }, [view?.height, toBottom])
+
+  // The box grows with what you type, up to about six lines, then scrolls.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`
+  }, [text])
 
   if (isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
   if (error || !data?.conv) return <main className="page no-tabs"><p className="muted">This chat isn’t available anymore.</p><button className="btn" onClick={() => nav(backTo)}>Back</button></main>
@@ -60,20 +118,34 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
   const strip = c.kind === 'event'
     ? `Riders going only · no forwarding${c.disappears_at ? ` · disappears ${fmtDay(c.disappears_at)}` : ''}`
     : c.kind === 'crew' ? 'Crew only · no forwarding' : 'Just you two · no forwarding'
+  const byId = new Map(data.messages.map((m) => [m.message_id, m]))
 
   const submit = () => {
     const body = text.trim()
-    if (!body) return
+    if (!body || send.isPending) return                 // no double sends
     setErr(null)
-    send.mutate({ body }, { onSuccess: () => setText(''), onError: (e) => setErr(errText(e)) })
+    send.mutate({ body, replyTo: quote?.message_id }, {
+      onSuccess: () => { setText(''); setQuote(null) },
+      onError: (e) => setErr(errText(e))                // the text stays in the box to try again
+    })
   }
   const respond = async (accept: boolean) => {
     await supabase.rpc('fn_respond_dm_request', { p_conv: conversationId, p_accept: accept })
     qc.invalidateQueries()
   }
+  const jumpTo = (id: string) => {
+    document.getElementById(`m-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    setFlash(id)
+    setTimeout(() => setFlash(null), 1600)
+  }
+  const startQuote = (m: ThreadMessage) => {
+    setQuote(m)
+    setOpen(null)
+    box.current?.focus()
+  }
 
   return (
-    <div className="chat">
+    <div className="chat" style={view ? { height: view.height, transform: `translateY(${view.top}px)` } : undefined}>
       <header>
         <Link to={backTo} className="icon-btn" style={{ border: 0 }} aria-label="Back"><BackIcon size={20} /></Link>
         <div className="grow"><b className="tag md" style={{ display: 'block' }}>{c.title}</b>
@@ -81,7 +153,12 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
       </header>
       <div className="strip"><LockIcon size={14} /><span>{strip}</span></div>
 
-      <div className="msgs">
+      <div className="msgs-wrap">
+      <div className="msgs" ref={list} onScroll={(e) => {
+        const el = e.currentTarget
+        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        if (atBottom.current && unseen) setUnseen(0)
+      }}>
         {c.is_incoming_request && (
           <div className="card stack">
             <b>Message request</b>
@@ -91,39 +168,74 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
           </div>
         )}
         {data.messages.map((m) => (
-          <Message key={m.message_id} m={m} mine={m.sender_id === me?.rider_id} open={open === m.message_id}
+          <Message key={m.message_id} m={m} mine={m.sender_id === me?.rider_id} open={open === m.message_id} flash={flash === m.message_id}
+            quoted={m.reply_to_id ? byId.get(m.reply_to_id) ?? null : undefined} onJump={jumpTo}
+            canQuote={!readOnly && !c.is_incoming_request} onQuote={() => startQuote(m)}
             onToggle={() => setOpen(open === m.message_id ? null : m.message_id)}
             onDone={() => { setOpen(null); qc.invalidateQueries({ queryKey: ['thread', conversationId] }) }} />
         ))}
         {readOnly && <p className="small muted center">This chat is read-only now that the event is over.</p>}
-        <div ref={end} />
+      </div>
+      {unseen > 0 && <button className="new-pill" onClick={toBottom}>{unseen} new ↓</button>}
       </div>
 
-      {err && <p className="error" style={{ margin: '0 10px 6px' }} role="alert">{err}</p>}
+      {err && <p className="error" style={{ margin: '6px 10px' }} role="alert">{err}</p>}
       {picker && <Picker kind={picker} onPick={(t) => { setText((x) => (x ? x + ' ' : '') + t + ' '); setPicker(null) }} onClose={() => setPicker(null)} />}
       {!readOnly && !c.is_incoming_request && (
         <footer>
-          <button className="icon-btn" style={{ border: 0, fontWeight: 800, fontSize: 19 }} aria-label="Mention a rider" onClick={() => setPicker('@')}>@</button>
-          <button className="icon-btn" style={{ border: 0, fontWeight: 800, fontSize: 19 }} aria-label="Link an event" onClick={() => setPicker('#')}>#</button>
-          <label htmlFor="composer" className="visually-hidden">Message</label>
-          <input id="composer" className="input grow" style={{ borderRadius: 999, height: 44 }} value={text} maxLength={4000}
-            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit() }} placeholder="Message…" />
-          <button className="icon-btn" style={{ borderRadius: '50%', background: 'var(--paint)', color: 'var(--paint-ink)', border: 0 }}
-            aria-label="Send" onClick={submit} disabled={send.isPending}><SendIcon size={18} /></button>
+          {quote && (
+            <div className="quote-bar">
+              <div className="grow" style={{ minWidth: 0 }}>
+                <span className="tiny muted">Quoting {quote.sender_id === me?.rider_id ? 'yourself' : `@${quote.handle ?? 'rider'}`}</span>
+                <span className="quote-text">{snippet(quote.body)}</span>
+              </div>
+              <button className="icon-btn" style={{ border: 0 }} aria-label="Cancel quote" onClick={() => setQuote(null)}><CloseIcon size={16} /></button>
+            </div>
+          )}
+          <div className="composer">
+            <button className="icon-btn" style={{ border: 0, fontWeight: 800, fontSize: 19 }} aria-label="Mention a rider" onClick={() => setPicker('@')}>@</button>
+            <button className="icon-btn" style={{ border: 0, fontWeight: 800, fontSize: 19 }} aria-label="Link an event" onClick={() => setPicker('#')}>#</button>
+            <label htmlFor="composer" className="visually-hidden">Message</label>
+            <textarea id="composer" ref={box} className="input grow composer-box" rows={1} value={text} maxLength={4000}
+              enterKeyHint={touch ? 'enter' : 'send'}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (enterSends({ key: e.key, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode }, touch)) {
+                  e.preventDefault()
+                  submit()
+                }
+              }}
+              placeholder={touch ? 'Message…' : 'Message… (Shift+Enter for a new line)'} />
+            <button className="icon-btn" style={{ borderRadius: '50%', background: 'var(--paint)', color: 'var(--paint-ink)', border: 0 }}
+              aria-label="Send" onClick={submit} onMouseDown={(e) => e.preventDefault() /* keep the keyboard open */}
+              disabled={send.isPending || !text.trim()}><SendIcon size={18} /></button>
+          </div>
         </footer>
       )}
     </div>
   )
 }
 
-function Message({ m, mine, open, onToggle, onDone }: { m: ThreadMessage; mine: boolean; open: boolean; onToggle: () => void; onDone: () => void }) {
+function Message({ m, mine, open, flash, quoted, canQuote, onQuote, onJump, onToggle, onDone }: {
+  m: ThreadMessage; mine: boolean; open: boolean; flash: boolean
+  quoted: ThreadMessage | null | undefined           // undefined = not a quote; null = original not visible
+  canQuote: boolean; onQuote: () => void; onJump: (id: string) => void; onToggle: () => void; onDone: () => void
+}) {
   if (m.kind === 'system') return <p className="small muted center" style={{ margin: 0 }}>{m.body}</p>
   const act = async (fn: () => Promise<void>) => { try { await fn() } finally { onDone() } }
+  const pill = { minHeight: 36, borderRadius: 999, fontSize: 13 }
   return (
-    <div className={`msg ${mine ? 'me' : ''}`}>
+    <div id={`m-${m.message_id}`} className={`msg ${mine ? 'me' : ''} ${flash ? 'flash' : ''}`}>
       {!mine && <p className="who">{m.handle ?? 'rider'}</p>}
       <div className="row" style={{ gap: 4, alignItems: 'flex-end', flexDirection: mine ? 'row-reverse' : 'row' }}>
         <div className={`bubble ${m.kind === 'location' ? 'spot' : ''}`}>
+          {quoted !== undefined && (
+            quoted
+              ? <button type="button" className="quote" onClick={() => onJump(quoted.message_id)}>
+                  <b>@{quoted.handle ?? 'rider'}</b> {snippet(quoted.kind === 'location' ? 'Spot drop' : quoted.body, 120)}
+                </button>
+              : <span className="quote muted">Original message unavailable</span>
+          )}
           {m.kind === 'location' && <b className="row" style={{ gap: 4, marginBottom: 2 }}><PinIcon size={14} />Spot drop</b>}
           {parseMessage(m.body).map((p, i) =>
             p.kind === 'text' ? <span key={i}>{p.text}</span>
@@ -134,12 +246,13 @@ function Message({ m, mine, open, onToggle, onDone }: { m: ThreadMessage; mine: 
           style={{ textDecoration: 'none', color: 'var(--soft)', minHeight: 32, fontWeight: 900 }}>···</button>
       </div>
       {open && (
-        <div className="row" role="menu" aria-label="Message options" style={{ gap: 6, marginTop: 6 }}>
-          {!mine && <button role="menuitem" className="btn" style={{ minHeight: 36, borderRadius: 999, fontSize: 13, background: 'var(--stop-soft)', color: 'var(--stop)', border: 0 }}
+        <div className="row" role="menu" aria-label="Message options" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+          {canQuote && <button role="menuitem" className="btn" style={pill} onClick={onQuote}>Quote</button>}
+          {!mine && <button role="menuitem" className="btn" style={{ ...pill, background: 'var(--stop-soft)', color: 'var(--stop)', border: 0 }}
             onClick={() => { if (confirm('Report this message to moderators?')) act(() => reportMessage(m.message_id, 'other')) }}>Report</button>}
-          {mine && <button role="menuitem" className="btn" style={{ minHeight: 36, borderRadius: 999, fontSize: 13 }}
+          {mine && <button role="menuitem" className="btn" style={pill}
             onClick={() => act(() => deleteMessage(m.message_id))}>Delete</button>}
-          <span className="tiny muted">No forward, share or copy.</span>
+          <span className="tiny muted">Quotes stay in this chat. No forward, share or copy.</span>
         </div>
       )}
     </div>
