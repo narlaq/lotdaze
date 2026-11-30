@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PlacePicker } from '../components/PlacePicker'
 import { Title } from '../components/Street'
-import { useAddBike, useGaragePhotos, useHostedEvents, useMe, useMyAwards, useMyBikes, useSetAvatar, useSetBikePhoto, useUpdateMe } from '../lib/api'
+import { useAddBike, useGaragePhotos, useHostedEvents, useMarkNoticeRead, useMe, useMyAwards, useMyBikes, useMySpots, useNotifications, useSetAvatar, useSetBikePhoto, useUpdateMe, type Notice } from '../lib/api'
+import { daysUntil } from '../lib/permission'
 import { Avatar } from '../components/Avatar'
 import { errText } from '../lib/format'
 import { supabase } from '../lib/supabase'
@@ -15,6 +16,9 @@ export function Me() {
   const addBike = useAddBike()
   const awards = useMyAwards()
   const hosted = useHostedEvents()
+  const spots = useMySpots()
+  const notices = useNotifications()
+  const markRead = useMarkNoticeRead()
   const { mode, setMode } = useTheme()
   const [editCity, setEditCity] = useState(false)
   const [bike, setBike] = useState({ make: '', model: '', year: '' })
@@ -29,6 +33,9 @@ export function Me() {
   const upcomingHosted = (hosted.data ?? []).filter((e) => e.status === 'scheduled' && new Date(e.starts_at!) > new Date()).length
   const propers = (awards.data ?? []).filter((a) => a.stage === 'proper').length
   const pending = (awards.data ?? []).filter((a) => a.stage === 'witnessed' || a.stage === 'logged').length
+  const spotCount = (spots.data ?? []).filter((s) => !s.archived_at).length
+  const endingSoon = (spots.data ?? []).filter((s) => s.i_manage && !s.archived_at && s.expires_on
+    && daysUntil(s.expires_on) >= 0 && daysUntil(s.expires_on) <= 14).length
 
   return (
     <main className="page">
@@ -52,6 +59,12 @@ export function Me() {
         onClick={() => setAvatar.mutate({ file: null, oldPath: me.avatar_url })}>Remove profile picture</button>}
       {editCity && <PlacePicker label="Home city" onPick={(p) => { update.mutate({ home_place_id: p.place_id, home_area: p.label }); setEditCity(false) }} />}
 
+      {(notices.data ?? []).length > 0 && (
+        <section className="stack" aria-label="Alerts">
+          {(notices.data ?? []).map((n) => <NoticeRow key={n.notification_id} n={n} onDone={() => markRead.mutate(n.notification_id)} />)}
+        </section>
+      )}
+
       <Link to="/me/privacy" className="card row" style={{ textDecoration: 'none' }} aria-label="Privacy">
         <div className="grow"><b>Privacy</b>
           <div className="small muted">Who can find you, see your details, message you · blocked riders</div></div>
@@ -60,6 +73,12 @@ export function Me() {
       <Link to="/hosting" className="card row" style={{ textDecoration: 'none' }} aria-label="Events you host">
         <div className="grow"><b>Hosting</b>
           <div className="small muted">{upcomingHosted ? `${upcomingHosted} coming up — edit, invite, post updates` : 'Events you host live here'}</div></div>
+        <span aria-hidden>›</span>
+      </Link>
+      <Link to="/me/spots" className="card row" style={{ textDecoration: 'none' }} aria-label="My spots">
+        <div className="grow"><b>My spots</b>
+          <div className="small muted">{spotCount ? `${spotCount} saved` : 'Save your lots and keep the owner’s OK on file'}
+            {endingSoon ? <> · <span style={{ color: 'var(--paint-text)', fontWeight: 700 }}>{endingSoon} permission{endingSoon === 1 ? '' : 's'} ending soon</span></> : null}</div></div>
         <span aria-hidden>›</span>
       </Link>
 
@@ -128,5 +147,19 @@ export function Me() {
         <Link to="/about" className="tiny muted">About</Link>
       </div>
     </main>
+  )
+}
+
+/** One alert: a spot shared with me, or a permission running out. Tap through, or dismiss. */
+function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
+  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string }
+  const text = n.kind === 'spot_shared'
+    ? <>A spot was shared with you: <b>{p.spot_name}</b></>
+    : <>Lot permission for <b>{p.spot_name}</b> ends in {p.days} days ({p.expires_on}). Renew it or record a new one.</>
+  return (
+    <div className="card row" style={{ borderColor: 'var(--paint)' }}>
+      <Link to={p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'} className="grow small" style={{ textDecoration: 'none' }} onClick={onDone}>{text}</Link>
+      <button className="link-btn small" onClick={onDone} aria-label="Dismiss">Got it</button>
+    </div>
   )
 }

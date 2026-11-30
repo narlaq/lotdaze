@@ -2,7 +2,8 @@
 // It only collects values; the page decides what to do with them (create, or send just the changes).
 import { useState } from 'react'
 import { PlacePicker } from './PlacePicker'
-import { useEventTypes, useMyOrgs, type Place } from '../lib/api'
+import { useEventTypes, useMyOrgs, useMySpots, type MySpot, type Place } from '../lib/api'
+import { permissionBadge } from '../lib/permission'
 import { errText, toLocalInput } from '../lib/format'
 
 export const DEFAULT_RULES = 'Respect the lot. No street riding on the way in or out. Pack out your trash. Gone by dark.'
@@ -12,6 +13,8 @@ export type EventFormValues = {
   type: string; title: string; start: string; end: string; visibility: Visibility; hostOrgId: string
   description: string; houseRules: string; revealAt: string; requiresRsvp: boolean; capacity: string
   placeName: string; address: string; meetNotes: string
+  spotId: string                                          // a saved spot ('' = typed in)
+  saveSpot: boolean                                       // save what was typed as a new spot
   area: { label: string; placeId?: number } | null       // null = use my home city (create only)
   pin: { lat: number; lng: number } | null
 }
@@ -19,7 +22,7 @@ export type EventFormValues = {
 export const blankEvent = (): EventFormValues => ({
   type: 'LOT_DAY', title: '', start: '', end: '', visibility: 'invite_only', hostOrgId: '',
   description: '', houseRules: DEFAULT_RULES, revealAt: '', requiresRsvp: true, capacity: '',
-  placeName: '', address: '', meetNotes: '', area: null, pin: null
+  placeName: '', address: '', meetNotes: '', spotId: '', saveSpot: false, area: null, pin: null
 })
 
 // Quick reveal times, worked out from the start time. Null when it would be in the past or after the start.
@@ -47,8 +50,23 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
   const adminOrgs = (orgs.data ?? []).filter((o) => o.membership_status === 'active' && (o.role === 'owner' || o.role === 'admin'))
   const [f, setF] = useState<EventFormValues>(initial)
   const [locErr, setLocErr] = useState<string | null>(null)
+  const spots = useMySpots()
   const set = (k: keyof EventFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value })
+  // Typing a different place, address or pin unlinks the saved spot (the database does the same).
+  const setPlace = (k: 'placeName' | 'address') => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: e.target.value, spotId: '' })
+
+  // Saved spots I can host at, as me or as the crew I'm hosting as.
+  const usable = (spots.data ?? []).filter((s) => !s.archived_at
+    && (s.i_can_host || (!!f.hostOrgId && (s.shared_with_my_crews ?? []).includes(f.hostOrgId)) || s.spot_id === f.spotId))
+  const picked = (spots.data ?? []).find((s) => s.spot_id === f.spotId)
+  const pickSpot = (id: string) => {
+    const s = (spots.data ?? []).find((x) => x.spot_id === id)
+    if (!s) return setF({ ...f, spotId: '' })
+    setF({ ...f, spotId: s.spot_id!, saveSpot: false, placeName: s.name ?? '', address: s.address ?? '',
+      pin: s.latitude != null && s.longitude != null ? { lat: Number(s.latitude), lng: Number(s.longitude) } : null })
+  }
 
   const areaLabel = f.area?.label ?? homeLabel
   const crewName = mode === 'edit' ? (f.hostOrgId ? hostLabel : undefined) : adminOrgs.find((o) => o.org_id === f.hostOrgId)?.name
@@ -60,7 +78,7 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
   const pinHere = () => {
     setLocErr(null)
     navigator.geolocation.getCurrentPosition(
-      (p) => setF((cur) => ({ ...cur, pin: { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) } })),
+      (p) => setF((cur) => ({ ...cur, spotId: '', pin: { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) } })),
       () => setLocErr('Could not get your location — type the address instead.'),
       { enableHighAccuracy: true, timeout: 15000 }
     )
@@ -133,14 +151,26 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
       <div className="card stack">
         <b>The spot</b>
         <span className="small muted">Optional — you can add it later. Only riders your spot rules allow ever see it.</span>
-        <input className="input" value={f.placeName} onChange={set('placeName')} placeholder="Place name (Old Kmart lot)" />
-        <input className="input" value={f.address} onChange={set('address')} placeholder="Address (for Navigate)" />
+        {usable.length > 0 && (
+          <label className="field"><span className="small muted">Saved spot</span>
+            <select className="input" value={f.spotId} onChange={(e) => pickSpot(e.target.value)}>
+              <option value="">— Type a place instead —</option>
+              {usable.map((s) => <option key={s.spot_id!} value={s.spot_id!}>{s.name}{s.owner_org_name ? ` (${s.owner_org_name})` : ''}</option>)}
+            </select></label>
+        )}
+        {picked && <SpotStatus spot={picked} />}
+        <input className="input" value={f.placeName} onChange={setPlace('placeName')} placeholder="Place name (Old Kmart lot)" />
+        <input className="input" value={f.address} onChange={setPlace('address')} placeholder="Address (for Navigate)" />
         <input className="input" value={f.meetNotes} onChange={set('meetNotes')} placeholder="Meet notes (back lot by the docks)" />
         <div className="row">
           <button type="button" className="btn grow" onClick={pinHere}>{f.pin ? `Pinned: ${f.pin.lat}, ${f.pin.lng}` : 'I’m at the spot — pin my location'}</button>
-          {f.pin && <button type="button" className="link-btn small" onClick={() => setF({ ...f, pin: null })}>Clear pin</button>}
+          {f.pin && <button type="button" className="link-btn small" onClick={() => setF({ ...f, pin: null, spotId: '' })}>Clear pin</button>}
         </div>
         {locErr && <p className="error">{locErr}</p>}
+        {!f.spotId && f.placeName.trim() && (
+          <label className="check"><input type="checkbox" checked={f.saveSpot} onChange={set('saveSpot')} />
+            <span>Save this spot to <b>My spots</b> <span className="muted">— reuse it, keep the owner’s OK on file, share it</span></span></label>
+        )}
 
         <b style={{ marginTop: 6 }}>Spot rules</b>
         <label className="check"><input type="checkbox" checked={f.requiresRsvp} onChange={set('requiresRsvp')} />
@@ -175,5 +205,18 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
         {submitLabel(f)}
       </button>
     </>
+  )
+}
+
+/** The saved spot's permission today, for the host while they pick it. */
+function SpotStatus({ spot }: { spot: MySpot }) {
+  const b = permissionBadge(spot.permission_status)
+  if (!b) return null
+  return (
+    <div className="row small">
+      <span className={`badge ${b.cls}`}>{b.short}</span>
+      <span className="muted grow">{spot.expires_on ? `through ${spot.expires_on}` : spot.permission_status?.startsWith('confirmed') ? 'no end date' : ''}
+        {spot.permission_status?.startsWith('confirmed') ? '' : ' — record the owner’s OK in My spots'}</span>
+    </div>
   )
 }

@@ -29,6 +29,8 @@ import { BoltStack } from './pages/BoltStack'
 import { CrewEdit } from './pages/CrewEdit'
 import { CrewPage } from './pages/CrewPage'
 import { PbsStack } from './pages/PbsStack'
+import { MySpots } from './pages/MySpots'
+import { SpotPage } from './pages/SpotPage'
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -66,6 +68,8 @@ function Shell() {
         <Route path="/c/:slug" element={<CrewPage />} />
         <Route path="/c/:slug/edit" element={<CrewEdit />} />
         <Route path="/me/boltstack" element={<BoltStack />} />
+        <Route path="/me/spots" element={<MySpots />} />
+        <Route path="/spots/:id" element={<SpotPage />} />
         <Route path="/pbs/:code" element={<PbsStack />} />
         <Route path="/me" element={<Me />} />
         <Route path="/about" element={<About />} />
