@@ -64,7 +64,10 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
 | `supabase/migrations/…24_event_report.sql` | After-event report: text limits, ride outs skip "lot left clean", one nudge to hosts 3 hours after the end (pg_cron) |
 | `supabase/migrations/…25_pbs_washer_pages.sql` | Washer pages: permanent list numbers, vibe colors, washer photos (append-only), `fn_pbs_washer` |
-| `supabase/tests/scenario_test.sql` | Rider walkthrough, 294 checks across everything above, incl. must-fail and tamper checks |
+| `supabase/migrations/…26_pbs_catalog_and_washer_uploads.sql` | The real Proper BoltStack list (7 vibes, 100 numbered), capstones, permanent numbers / no deletes, washer photo rights (`docs/pbs-catalog.md`) |
+| `supabase/migrations/…27_pbs_stamp_dates.sql` | Each proper keeps the stamping date (besides the accomplishment date) and the stamper's 2–3 letter initials |
+| `apps/web/worker/` | Cloudflare Worker: washer photo upload/read in R2 (`/api/washer-photo`, `/washers/*`); everything else is the static app |
+| `supabase/tests/scenario_test.sql` | Rider walkthrough, 314 checks across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy `uat` to the UAT project (and `main` to prod, once it exists) after tests pass |
@@ -82,7 +85,7 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | Events | `fn_create_event` (`p_spot_id` = a saved spot), `fn_update_event`, `fn_invite_to_event`, `fn_submit_rsvp` (pass `p_ack_rules`), `fn_check_in`, `fn_post_event_update`, `fn_file_event_report` |
 | Messaging | `fn_start_dm`, `fn_respond_dm_request`, `fn_send_message`, `fn_delete_message`, `fn_mark_read`, `fn_set_muted`, `fn_report` |
 | Moderation | `fn_review_report`, `fn_admin_review_conversation` (logged) |
-| Proper BoltStack | `fn_pbs_create_my_holder`, `fn_pbs_claim_holder`, `fn_pbs_log_award`, `fn_pbs_witness`, `fn_pbs_stamp`, `fn_pbs_challenge`, `fn_pbs_request_migration`, `fn_pbs_answer_migration`, `fn_pbs_my_awards`, `fn_rider_propers`, `fn_pbs_set_washer_photo` |
+| Proper BoltStack | `fn_pbs_create_my_holder`, `fn_pbs_claim_holder`, `fn_pbs_log_award`, `fn_pbs_witness`, `fn_pbs_stamp`, `fn_pbs_challenge`, `fn_pbs_request_migration`, `fn_pbs_answer_migration`, `fn_pbs_my_awards`, `fn_rider_propers`, `fn_pbs_set_washer_photo`, `fn_pbs_washer_photo_rights` |
 | PBS staff | `fn_pbs_staff_create_holder`, `fn_pbs_staff_record_witness`, `fn_pbs_rule_challenge`, `fn_pbs_decide_migration`, `fn_pbs_upsert_vibe`, `fn_pbs_upsert_accomplishment`, `fn_pbs_grant_role` |
 | Public (no login) | `fn_pbs_verify_washer`, `fn_pbs_washer`, `fn_pbs_holder_stack`, `fn_pbs_catalog`, `fn_pbs_ledger_head`, `fn_pbs_verify_ledger`, `fn_public_stats` |
 | Stats | `fn_set_my_stats_sharing`, `fn_set_org_stats_sharing`, `fn_track_record` |

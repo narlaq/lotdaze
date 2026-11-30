@@ -34,13 +34,14 @@ export default defineConfig(({ mode, command }) => {
       },
       workbox: {
         // Never cache API calls: messages and locations must always come fresh from the server.
-        navigateFallbackDenylist: [/^\/auth\//],
+        // Worker paths (washer photos, uploads) are real server responses, never the app shell.
+        navigateFallbackDenylist: [/^\/auth\//, /^\/api\//, /^\/washers\//],
         // The map code (~1 MB) only loads when a route is on screen; don't make every install download it.
         globIgnores: ['**/RouteMap-*'],
         runtimeCaching: []
       }
     })
   ],
-  test: { environment: 'node', include: ['src/**/*.test.ts'] }
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'worker/**/*.test.ts'] }
 }
 })

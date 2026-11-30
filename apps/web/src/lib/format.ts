@@ -7,6 +7,11 @@ const dayTime = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 's
 export const fmtDay = (iso: string) => day.format(new Date(iso))
 /** "May 2, 2026" — for records that span years (Proper BoltStack). */
 export const fmtDate = (iso: string) => date.format(new Date(iso))
+/** A calendar date from the database ("2026-08-22") — no time zone shift. */
+export const fmtDateOnly = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return date.format(new Date(y, m - 1, d))
+}
 export const fmtTime = (iso: string) => time.format(new Date(iso))
 export const fmtDayTime = (iso: string) => dayTime.format(new Date(iso))
 export const dayKey = (iso: string) => new Date(iso).toDateString()

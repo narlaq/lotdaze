@@ -387,7 +387,7 @@ SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock whee
                                     p_min_witnesses => 2::smallint, p_evidence_guidance => 'Video preferred');
 
 RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
-SELECT pg_temp.expect('catalog is public', (SELECT count(*) FROM fn_pbs_catalog()), 2::bigint);
+SELECT pg_temp.expect('catalog is public (the 100 from 026 + 2 test ones)', (SELECT count(*) FROM fn_pbs_catalog()), 102::bigint);
 SELECT pg_temp.expect_error('PBS tables are not reachable directly',
     'SELECT count(*) FROM pbs.holder', 'permission denied');
 RESET ROLE; SET ROLE authenticated;
@@ -426,7 +426,7 @@ SELECT pg_temp.expect('one witness (default) = witnessed, proper pending',
     (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'witnessed');
 SELECT pg_temp.as_rider(:A);
 SELECT pg_temp.expect('stamper issues the proper',
-    fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'pbs-0001'), 'PBS-0001');
+    fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'pbs-0001', p_initials => 'aw'), 'PBS-0001');
 SELECT pg_temp.as_rider(:B);
 SELECT pg_temp.expect('stamped = proper (fully valid)',
     (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'proper');
@@ -1351,9 +1351,9 @@ SELECT pg_temp.as_rider(:A);
 SELECT fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'TWELVE_OCLOCK'), 'PBS-0002');
 SELECT fn_pbs_upsert_vibe('FIRSTS', 'Firsts', p_color => '#E8742C');
 SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_min_witnesses => 2::smallint,
-    p_evidence_guidance => 'Video preferred', p_number => 7::smallint);
+    p_evidence_guidance => 'Video preferred', p_number => 107::smallint);
 SELECT pg_temp.expect_error('list numbers are permanent',
-    $q$SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_number => 8::smallint)$q$,
+    $q$SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_number => 108::smallint)$q$,
     'permanent');
 SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_min_witnesses => 2::smallint,
     p_evidence_guidance => 'Video preferred');
@@ -1361,10 +1361,10 @@ SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock whee
 RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
 SELECT pg_temp.expect('the stack page gets the list number and vibe color (re-saving keeps the number)',
     (SELECT accomplishment_number || '/' || vibe_color || '/' || COALESCE ( photo_path, 'no photo' )
-     FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))), '7/#e8742c/no photo');
+     FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))), '107/#e8742c/no photo');
 SELECT pg_temp.expect('anyone can open a washer page',
     (SELECT status || '/' || accomplishment_number || '/' || holder_name || '/' || witness_count FROM fn_pbs_washer('pbs-0002')),
-    'valid/7/Bree/2');
+    'valid/107/Bree/2');
 SELECT pg_temp.expect('a voided washer''s page says so',
     (SELECT status FROM fn_pbs_washer('PBS-0001')), 'voided');
 SELECT pg_temp.expect_error('signed out, no photo changes',
@@ -1401,6 +1401,84 @@ SELECT pg_temp.expect('every photo change stays on file', (SELECT count(*) FROM 
 SELECT pg_temp.expect_error('photo history can''t be edited',
     'UPDATE pbs.washer_photo SET storage_path = NULL', 'append-only');
 SET ROLE authenticated;
+
+-- =============================================================================
+-- 28. THE REAL LIST + WASHER UPLOAD RIGHTS (026)
+-- =============================================================================
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('the list is in: 100 numbered, 7 vibes with colors, a capstone per vibe',
+    (SELECT count(*) FILTER (WHERE number BETWEEN 1 AND 100) || '/' || count(DISTINCT vibe_color) FILTER (WHERE number IS NOT NULL)
+            || '/' || count(*) FILTER (WHERE is_capstone)
+     FROM fn_pbs_catalog()), '100/7/7');
+SELECT pg_temp.expect('names and descriptions are split from "Name: what to do"',
+    (SELECT name || ' | ' || description || ' | ' || evidence_guidance FROM fn_pbs_catalog() WHERE number = 1),
+    'The Sprout | Show up to your first lot day or group ride | Whoever brought you');
+SELECT pg_temp.expect('vibes keep the list''s order and color',
+    (SELECT string_agg(DISTINCT vibe || '=' || vibe_color, ',') FROM fn_pbs_catalog() WHERE number IN (23, 100)),
+    'Friendly Degenerate=#7b3fbf,Stunts=#d62a2a');
+SELECT pg_temp.expect('the washer page reports the capstone flag',
+    (SELECT count(*) FROM fn_pbs_washer('PBS-0002') WHERE is_capstone IS NOT NULL), 1::bigint);
+SELECT pg_temp.expect_error('signed out can''t ask for upload rights',
+    $q$SELECT * FROM fn_pbs_washer_photo_rights('PBS-0002')$q$, 'permission denied');
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('the holder may add the stamped (back) photo, not the engraved one',
+    (SELECT can_engraved || '/' || can_stamped FROM fn_pbs_washer_photo_rights('pbs-0002')), 'false/true');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('a stamper may add both',
+    (SELECT can_engraved || '/' || can_stamped FROM fn_pbs_washer_photo_rights('PBS-0002')), 'true/true');
+SELECT pg_temp.expect('nobody adds photos to a voided washer',
+    (SELECT can_engraved || '/' || can_stamped FROM fn_pbs_washer_photo_rights('PBS-0001')), 'false/false');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('anyone else may add neither',
+    (SELECT can_engraved || '/' || can_stamped FROM fn_pbs_washer_photo_rights('PBS-0002')), 'false/false');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_upsert_accomplishment('N023', 'STUNTS', 'Highchair', p_evidence_guidance => 'Witnessed');
+SELECT pg_temp.expect('editing an imported one keeps its number and capstone flag',
+    (SELECT number || '/' || is_capstone FROM fn_pbs_catalog() WHERE code = 'N023'), '23/false');
+SELECT fn_pbs_upsert_accomplishment('N023', 'STUNTS', 'Highchair', p_evidence_guidance => 'Witnessed', p_status => 'retired');
+RESET ROLE;
+SELECT pg_temp.expect_error('numbers stay put even when edited straight in the SQL Editor',
+    $q$UPDATE pbs.accomplishment SET number = 999 WHERE code = 'N023'$q$, 'permanent');
+SELECT pg_temp.expect_error('an accomplishment can''t be deleted, only retired',
+    $q$DELETE FROM pbs.accomplishment WHERE code = 'N099'$q$, 'append');
+UPDATE pbs.accomplishment SET name = 'Highchair (seat stand)' WHERE code = 'N023';
+SELECT pg_temp.expect('a plain wording fix in the SQL Editor works and keeps the number',
+    (SELECT number || ' ' || name FROM pbs.accomplishment WHERE code = 'N023'), '23 Highchair (seat stand)');
+SET ROLE authenticated;
+SELECT pg_temp.expect('retiring one takes it off the public list',
+    (SELECT count(*) FROM fn_pbs_catalog() WHERE code = 'N023'), 0::bigint);
+
+-- =============================================================================
+-- 29. STAMPING DATE + INITIALS (027)
+-- =============================================================================
+RESET ROLE;
+CREATE TEMP TABLE mi_today AS SELECT CAST ( now() AT TIME ZONE 'America/Detroit' AS date ) AS d;
+GRANT SELECT ON mi_today TO anon, authenticated;
+SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('a stamper''s initials carry over from their last stamp; the date defaults to today',
+    (SELECT stamper_initials || '/' || (stamped_on = (SELECT d FROM mi_today)) FROM fn_pbs_washer('PBS-0002')), 'AW/true');
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:F);
+SELECT FROM fn_pbs_log_award('N001', now() - interval '3 days', p_area => 'Portage, MI');
+CREATE TEMP TABLE sprout AS SELECT award_id FROM fn_pbs_my_awards() WHERE accomplishment_code = 'N001';
+SELECT pg_temp.as_rider(:B);
+SELECT fn_pbs_witness((SELECT award_id FROM sprout), 'Brought her myself');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('the stamping date can''t be in the future',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_stamped_on => (SELECT d + 1 FROM mi_today))$q$, 'future');
+SELECT pg_temp.expect_error('…or before the accomplishment',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_stamped_on => (SELECT d - 5 FROM mi_today))$q$, 'before the accomplishment');
+SELECT pg_temp.expect_error('initials are 2-3 letters',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_initials => 'A1')$q$, '2-3 letters');
+SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_stamped_on => (SELECT d - 1 FROM mi_today), p_initials => 'lr');
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('the washer keeps both dates (accomplishment and stamping) and the initials',
+    (SELECT ((SELECT d FROM mi_today) - performed_on) || ' days before / ' || ((SELECT d FROM mi_today) - stamped_on) || ' day before / ' || stamper_initials
+     FROM fn_pbs_washer('PBS-0003')), '3 days before / 1 day before / LR');
+SELECT pg_temp.expect('the stack lists washers by stamping date',
+    (SELECT string_agg(serial, ',') FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))), 'PBS-0003,PBS-0002');
+RESET ROLE; SET ROLE authenticated;
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
