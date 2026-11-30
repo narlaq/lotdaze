@@ -5,7 +5,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
 import { RiderRow } from '../components/RiderRow'
 import { EmptyState, Title } from '../components/Street'
-import { useConversations, useOrg, useOrgAction, useOrgRoster } from '../lib/api'
+import { useConversations, useMySpots, useOrg, useOrgAction, useOrgRoster } from '../lib/api'
+import { SpotRow } from './MySpots'
 import { errText } from '../lib/format'
 import { orgTypeLabel } from '../lib/orgTypes'
 
@@ -17,6 +18,7 @@ export function CrewPage() {
   const roster = useOrgRoster(o?.org_id)
   const act = useOrgAction()
   const convs = useConversations()
+  const spots = useMySpots()
   const [invite, setInvite] = useState('')
   const [open, setOpen] = useState<string | null>(null)
 
@@ -87,6 +89,17 @@ export function CrewPage() {
             </RiderRow>
           ))}
           {invited.length > 0 && <span className="small muted">Invited, waiting: {invited.map((m) => `@${m.handle}`).join(', ')}</span>}
+        </section>
+      )}
+
+      {isOwner && (
+        <section className="stack" aria-label="Crew spots">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2 className="label">Crew spots</h2>
+            <Link to={`/me/spots?crew=${id}`} className="small">+ Add</Link>
+          </div>
+          <span className="small muted" style={{ margin: '0 4px' }}>You manage these and the permission on file. Open one to pick which members may host there.</span>
+          {(spots.data ?? []).filter((s) => s.owner_org_id === id).map((s) => <SpotRow key={s.spot_id!} s={s} />)}
         </section>
       )}
 

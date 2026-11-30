@@ -59,9 +59,10 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…10_geo.sql` | Places, home city, event area point, near-me search (home / chosen city / device) |
 | `supabase/migrations/…12_api_grants.sql` | Explicit Data API privileges (new Supabase projects don't auto-grant) |
 | `supabase/migrations/…11_place_seed.sql` | 17,343 US cities and towns (GeoNames, CC BY 4.0 — attribution required in the app) |
+| `supabase/migrations/…22_lot_permissions.sql` | Saved spots + lot permission through functions, sharing, crew hosts, Verbal OK, reminders, town time zones (`docs/permissions.md`) |
 | `apps/web/` | The web app (PWA) — see `apps/web/README.md` |
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
-| `supabase/tests/scenario_test.sql` | Rider walkthrough, 215 checks across everything above, incl. must-fail and tamper checks |
+| `supabase/tests/scenario_test.sql` | Rider walkthrough, 270 checks across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy `uat` to the UAT project (and `main` to prod, once it exists) after tests pass |
@@ -72,10 +73,11 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 
 | Area | Functions |
 |---|---|
-| Profile | `fn_create_profile` (then edit your own row directly; `bike`, `rider_riding_style`, `spot` are direct-edit too) |
+| Profile | `fn_create_profile` (then edit your own row directly; `bike`, `rider_riding_style` are direct-edit too) |
+| Spots + lot permission | `fn_save_spot`, `fn_archive_spot`, `fn_record_spot_permission`, `fn_update_spot_permission`, `fn_revoke_spot_permission`, `fn_share_spot`, `fn_set_spot_host`, `fn_remove_spot_access`; platform admins: `fn_delete_spot_permission`, `fn_delete_spot` (see `docs/permissions.md`) |
 | Friends | `fn_request_connection`, `fn_respond_connection`, `fn_remove_connection`, `fn_block_rider`, `fn_unblock_rider` |
 | Orgs | `fn_create_org`, `fn_join_org`, `fn_invite_to_org`, `fn_review_join_request`, `fn_set_member_role`, `fn_leave_org`, `fn_remove_member` |
-| Events | `fn_create_event`, `fn_invite_to_event`, `fn_submit_rsvp` (pass `p_ack_rules`), `fn_check_in`, `fn_post_event_update`, `fn_file_event_report` |
+| Events | `fn_create_event` (`p_spot_id` = a saved spot), `fn_update_event`, `fn_invite_to_event`, `fn_submit_rsvp` (pass `p_ack_rules`), `fn_check_in`, `fn_post_event_update`, `fn_file_event_report` |
 | Messaging | `fn_start_dm`, `fn_respond_dm_request`, `fn_send_message`, `fn_delete_message`, `fn_mark_read`, `fn_set_muted`, `fn_report` |
 | Moderation | `fn_review_report`, `fn_admin_review_conversation` (logged) |
 | Proper BoltStack | `fn_pbs_create_my_holder`, `fn_pbs_claim_holder`, `fn_pbs_log_award`, `fn_pbs_witness`, `fn_pbs_stamp`, `fn_pbs_challenge`, `fn_pbs_request_migration`, `fn_pbs_answer_migration`, `fn_pbs_my_awards`, `fn_rider_propers` |
@@ -259,4 +261,4 @@ To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs
 
 - Import the real Proper BoltStack catalog from the PBS site's data file
 - Notification triggers for events (invite received, location revealed, event changed) — table exists
-- Storage buckets + rules for permission documents and evidence video
+- Storage buckets + rules for permission proof photos and evidence video

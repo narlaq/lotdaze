@@ -199,12 +199,11 @@ SELECT pg_temp.expect('terms version recorded at sign-up',
     (SELECT terms_version FROM vw_me), '2026-11-28');
 
 SELECT pg_temp.as_rider(:A);
-INSERT INTO spot (owner_rider_id, name, address) VALUES (fn_me(), 'Old Kmart lot', '123 Westnedge Ave');
-INSERT INTO spot_permission (spot_id, permission_type, granted_by_name, granted_by_contact, granted_on, expires_on,
-                             scope_notes, recorded_by)
-SELECT spot_id, 'owner_written', 'Dave (property manager)', '269-555-0100', current_date - 1, current_date + 365,
-       'Sundays 10-4, gone by dark', fn_me()
-FROM spot WHERE name = 'Old Kmart lot';
+SELECT FROM fn_save_spot('Old Kmart lot', p_address => '123 Westnedge Ave');
+SELECT FROM fn_record_spot_permission((SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'), 'owner_written',
+    p_granted_on => current_date - 1, p_expires_on => current_date + 365,
+    p_granted_by_name => 'Dave (property manager)', p_granted_by_contact => '269-555-0100',
+    p_scope_notes => 'Sundays 10-4, gone by dark');
 SELECT FROM fn_create_event('LOT_DAY', 'Rules Lot Day', now() + interval '2 days', 'Portage, MI',
     p_visibility => 'public', p_house_rules => 'Respect the lot. No street riding on the way out.',
     p_spot_id => (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'));
@@ -994,6 +993,293 @@ SELECT fn_pbs_cancel_migration((fn_pbs_me() -> 'my_request' ->> 'migration_id'):
 SELECT pg_temp.as_rider(:J);
 SELECT pg_temp.expect('a canceled move no longer needs an answer',
     jsonb_array_length(fn_pbs_me() -> 'to_answer'), 0);
+
+-- =============================================================================
+-- 25. LOT PERMISSION (022): saved spots, records, sharing, crew hosts, verbal OK, reminders, time zones
+-- =============================================================================
+-- Ace owns 'Old Kmart lot' (written permission, section 11) and the Kzoo crew (Bree and Jay are members).
+RESET ROLE; CREATE TEMP TABLE kmart AS SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'; GRANT SELECT ON kmart TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('spots are written through functions only',
+    $q$INSERT INTO spot (owner_rider_id, name) VALUES (fn_me(), 'sneaky')$q$, 'permission denied');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('permission records are written through functions only',
+    $q$UPDATE spot_permission SET expires_on = current_date + 999$q$, 'permission denied');
+SELECT pg_temp.expect('the owner sees their spot, its status and the record behind it',
+    (SELECT i_manage::text || '/' || permission_status || '/' || permission_type FROM vw_my_spots WHERE name = 'Old Kmart lot'),
+    'true/confirmed/owner_written');
+
+-- Crew spots: the crew owner manages them and picks who may host there.
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('only the crew owner adds crew spots',
+    $q$SELECT fn_save_spot('Crew Yard', p_owner_org => (SELECT org_id FROM org WHERE slug = 'kzoo-stunt'))$q$, 'only the crew owner');
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_save_spot('Crew Yard', 'lot', '1 Shop Rd', 42.29, -85.58, 'gate code 1234',
+    p_owner_org => (SELECT org_id FROM org WHERE slug = 'kzoo-stunt'));
+CREATE TEMP TABLE crew_yard AS SELECT spot_id FROM spot WHERE name = 'Crew Yard';
+SELECT FROM fn_record_spot_permission((SELECT spot_id FROM crew_yard), 'owner_verbal',
+    p_expires_on => current_date + 30, p_granted_by_name => 'Shop owner', p_granted_by_contact => '269-555-0199');
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect_error('a crew member can''t use a crew spot until the owner picks them',
+    $q$SELECT fn_create_event('LOT_DAY', 'Jay Yard Day', now() + interval '4 days', 'Kalamazoo, MI',
+        p_visibility => 'public', p_spot_id => (SELECT spot_id FROM crew_yard))$q$, 'Spot not found');
+SELECT pg_temp.expect('…and doesn''t see it yet', (SELECT count(*) FROM vw_my_spots), 0::bigint);
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('a plain member can''t pick hosts',
+    format('SELECT fn_set_spot_host(%L, %L)', (SELECT spot_id FROM crew_yard), (SELECT rider_id FROM ids WHERE handle = 'jay_new')),
+    'only the crew owner');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('hosts must be active crew members',
+    format('SELECT fn_set_spot_host(%L, %L)', (SELECT spot_id FROM crew_yard), (SELECT rider_id FROM ids WHERE handle = 'cole.12oclock')),
+    'active crew members');
+SELECT fn_set_spot_host((SELECT spot_id FROM crew_yard), (SELECT rider_id FROM ids WHERE handle = 'jay_new'));
+SELECT pg_temp.as_rider(:J);
+SELECT FROM fn_create_event('LOT_DAY', 'Jay Yard Day', now() + interval '4 days', 'Kalamazoo, MI',
+    p_visibility => 'public', p_spot_id => (SELECT spot_id FROM crew_yard));
+SELECT pg_temp.expect('a picked host can use the crew spot; it shows as theirs to host, not to manage',
+    (SELECT i_manage::text || '/' || i_can_host::text || '/' || owner_org_slug FROM vw_my_spots WHERE name = 'Crew Yard'),
+    'false/true/kzoo-stunt');
+SELECT pg_temp.expect('the host sees the permission summary but never the owner''s contact details',
+    (SELECT count(*) FROM spot_permission), 0::bigint);
+SELECT pg_temp.expect('spot notes aren''t copied into the event''s meet notes',
+    (SELECT meet_notes FROM event_location JOIN event USING (event_id) WHERE title = 'Jay Yard Day'), NULL::text);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('verbal permission shows as the weaker Verbal OK',
+    (SELECT permission_status FROM vw_event_decorum
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Jay Yard Day')), 'confirmed_verbal');
+RESET ROLE;
+SELECT pg_temp.expect('stats count verbal permission as confirmed',
+    private.fn_permission_status_internal((SELECT event_id FROM event WHERE title = 'Jay Yard Day')), 'confirmed');
+SET ROLE authenticated;
+
+-- Sharing a spot with a rider or a crew.
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('can''t share with someone who blocked you',
+    format('SELECT fn_share_spot(%L, %L)', (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'),
+           (SELECT rider_id FROM ids WHERE handle = 'dre_stoppies')), 'Rider not found');
+SELECT FROM fn_share_spot((SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'),
+    p_rider => (SELECT rider_id FROM ids WHERE handle = 'bree636'), p_note => 'Sundays only');
+SELECT pg_temp.as_rider(:G);
+SELECT FROM fn_create_org('Gus Crew', 'gus-crew', 'crew', 'request');
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_share_spot((SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'),
+    p_org => (SELECT org_id FROM org WHERE slug = 'gus-crew'));
+SELECT pg_temp.expect('the manager sees who it''s shared with',
+    (SELECT string_agg(COALESCE ( rider_handle, org_slug ), ',' ORDER BY COALESCE ( rider_handle, org_slug )) FROM vw_spot_access
+      WHERE spot_id = (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot')), 'bree636,gus-crew');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('sharing sends a notification',
+    (SELECT count(*) FROM notification WHERE kind = 'spot_shared'), 1::bigint);
+SELECT pg_temp.expect('a shared spot shows up with its status, owner and the note',
+    (SELECT permission_status || '/' || owner_handle || '/' || i_can_host::text FROM vw_my_spots WHERE name = 'Old Kmart lot'),
+    'confirmed/ace_wheelies/true');
+SELECT pg_temp.expect('…but not the permission record itself',
+    (SELECT count(*) FROM spot_permission), 0::bigint);
+SELECT FROM fn_create_event('LOT_DAY', 'Bree Lot Day', now() + interval '5 days', 'Portage, MI',
+    p_visibility => 'public', p_spot_id => (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'));
+SELECT pg_temp.expect('a rider it''s shared with can host there, with the permission',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Bree Lot Day')),
+    'confirmed');
+SELECT pg_temp.expect_error('a shared rider can''t edit the record',
+    format('SELECT fn_update_spot_permission(%L, %L)',
+           (SELECT spot_permission_id FROM spot_permission sp JOIN spot USING (spot_id) WHERE spot.name = 'Old Kmart lot' LIMIT 1),
+           '{"expires_on": "2099-01-01"}'),
+    'not found');
+SELECT pg_temp.expect_error('…or re-share it',
+    format('SELECT fn_share_spot(%L, %L)', (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'),
+           (SELECT rider_id FROM ids WHERE handle = 'jay_new')), 'Spot not found');
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect_error('a crew it''s shared with uses it as the crew, not for personal events',
+    $q$SELECT fn_create_event('LOT_DAY', 'Gus Solo', now() + interval '5 days', 'Kalamazoo, MI',
+        p_visibility => 'public', p_spot_id => (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'))$q$, 'Spot not found');
+SELECT FROM fn_create_event('LOT_DAY', 'Gus Crew Day', now() + interval '6 days', 'Kalamazoo, MI',
+    p_visibility => 'public', p_host_org_id => (SELECT org_id FROM org WHERE slug = 'gus-crew'),
+    p_spot_id => (SELECT spot_id FROM spot WHERE name = 'Old Kmart lot'));
+SELECT pg_temp.expect('the crew''s admin hosts there as the crew',
+    (SELECT count(*) FROM event_location JOIN event USING (event_id) WHERE title = 'Gus Crew Day' AND spot_id IS NOT NULL), 1::bigint);
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('anyone else sees no spots', (SELECT count(*) FROM vw_my_spots), 0::bigint);
+SELECT pg_temp.expect_error('…and can''t use one',
+    $q$SELECT fn_create_event('LOT_DAY', 'Not Mine', now() + interval '5 days', 'Kalamazoo, MI',
+        p_spot_id => (SELECT spot_id FROM kmart))$q$, 'Spot not found');
+SELECT FROM fn_create_event('LOT_DAY', 'Phone Lot Day', now() + interval '5 days', 'Kalamazoo, MI',
+    p_visibility => 'public', p_place_name => 'Some lot');
+SELECT pg_temp.expect_error('linking an event to someone else''s spot by editing is refused',
+    format('SELECT fn_update_event(%L, %L)', (SELECT event_id FROM event WHERE title = 'Phone Lot Day'),
+           jsonb_build_object('spot_id', (SELECT spot_id FROM kmart))), 'Spot not found');
+SELECT pg_temp.expect_error('…and so is writing the row directly',
+    format('UPDATE event_location SET spot_id = %L WHERE event_id = %L', (SELECT spot_id FROM kmart),
+           (SELECT event_id FROM event WHERE title = 'Phone Lot Day')), 'Spot not found');
+
+-- Editing the place on an event unlinks the old spot (it used to keep it, and its permission).
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Bree Lot Day'),
+    '{"place_name": "Old Kmart lot", "address": "123 Westnedge Ave", "meet_notes": "by the light pole"}');
+SELECT pg_temp.expect('resending the same place keeps the spot',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Bree Lot Day')),
+    'confirmed');
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Bree Lot Day'),
+    '{"place_name": "Meijer lot", "address": "999 Elsewhere"}');
+SELECT pg_temp.expect('a different place unlinks the spot, so its permission no longer shows',
+    (SELECT COALESCE ( CAST ( spot_id AS TEXT ), 'none' ) || '/' || place_name FROM event_location
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Bree Lot Day')), 'none/Meijer lot');
+SELECT pg_temp.expect('…and the badge falls back to the warning',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Bree Lot Day')),
+    'unconfirmed');
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Bree Lot Day'),
+    jsonb_build_object('spot_id', (SELECT spot_id FROM kmart)));
+SELECT pg_temp.expect('picking the saved spot again brings its place and permission back',
+    (SELECT event_location.place_name || '/' || event_location.address || '/' || vw_event_decorum.permission_status
+     FROM event_location JOIN vw_event_decorum USING (event_id)
+     WHERE event_location.event_id = (SELECT event_id FROM event WHERE title = 'Bree Lot Day')),
+    'Old Kmart lot/123 Westnedge Ave/confirmed');
+
+-- Edit, revoke, delete.
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_update_spot_permission(
+    (SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM kmart)),
+    '{"expires_on": null, "scope_notes": "Sundays 10-4, gone by dark. Renewed."}');
+SELECT FROM fn_update_spot_permission(
+    (SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM kmart)),
+    jsonb_build_object('expires_on', current_date - 1));
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('the owner can edit a record; a lapsed one shows as expired',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Rules Lot Day')),
+    'expired');
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_update_spot_permission(
+    (SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM kmart)),
+    jsonb_build_object('expires_on', current_date + 365));
+SELECT pg_temp.expect('…renewed, confirmed again, and the edit is stamped',
+    (SELECT (updated_by = fn_me())::text || '/' || scope_notes FROM spot_permission WHERE spot_id = (SELECT spot_id FROM kmart)),
+    'true/Sundays 10-4, gone by dark. Renewed.');
+SELECT fn_revoke_spot_permission(
+    (SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM crew_yard)), 'Shop owner changed his mind');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('a revoked permission shows as expired',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Jay Yard Day')),
+    'expired');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('a revoked record can''t be edited back to life',
+    format('SELECT fn_update_spot_permission(%L, %L)',
+           (SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM crew_yard)), '{"expires_on": null}'),
+    'revoked');
+SELECT pg_temp.expect_error('only platform admins delete records',
+    format('SELECT fn_delete_spot_permission(%L, %L)',
+           (SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM crew_yard)), 'oops'),
+    'platform admins only');
+RESET ROLE;
+INSERT INTO platform_staff (rider_id, role) SELECT rider_id, 'app_admin' FROM ids WHERE handle = 'eve.wrench';
+CREATE TEMP TABLE revoked_rec AS SELECT spot_permission_id FROM spot_permission WHERE spot_id = (SELECT spot_id FROM crew_yard);
+GRANT SELECT ON revoked_rec TO authenticated;
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('a delete needs a reason',
+    format('SELECT fn_delete_spot_permission(%L, %L)', (SELECT spot_permission_id FROM revoked_rec), ' '), 'reason');
+SELECT fn_delete_spot_permission((SELECT spot_permission_id FROM revoked_rec), 'entered by mistake');
+RESET ROLE;
+SELECT pg_temp.expect('every change to a record is in the audit log, delete reason included',
+    (SELECT string_agg(operation, ',' ORDER BY audit_id) FROM audit_log
+      WHERE table_name = 'spot_permission' AND row_pk = (SELECT spot_permission_id FROM revoked_rec)),
+    'INSERT,UPDATE,DELETE,DELETE');
+SELECT pg_temp.expect('…with who and why',
+    (SELECT new_row ->> 'reason' FROM audit_log
+      WHERE table_name = 'spot_permission' AND row_pk = (SELECT spot_permission_id FROM revoked_rec) AND new_row IS NOT NULL
+        AND operation = 'DELETE'),
+    'entered by mistake');
+SET ROLE authenticated;
+
+-- Sharing opens the sharer's profile to the rider they shared with, not the other way round.
+RESET ROLE;
+SELECT pg_temp.expect('before: Jay can''t see Eve',
+    private.fn_can_see_rider((SELECT rider_id FROM ids WHERE handle = 'eve.wrench'), (SELECT rider_id FROM ids WHERE handle = 'jay_new')),
+    false);
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:E);
+SELECT FROM fn_save_spot('Eve shop lot');
+SELECT FROM fn_share_spot((SELECT spot_id FROM vw_my_spots WHERE name = 'Eve shop lot'),
+    p_rider => (SELECT rider_id FROM ids WHERE handle = 'jay_new'));
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('after: Jay sees who shared the spot with him',
+    (SELECT owner_handle FROM vw_my_spots WHERE name = 'Eve shop lot'), 'eve.wrench');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect('the sharer sees the handle they shared with on the spot''s list',
+    (SELECT rider_handle FROM vw_spot_access), 'jay_new');
+SELECT fn_remove_spot_access((SELECT spot_access_id FROM vw_spot_access));
+
+-- Archiving and access changes.
+SELECT pg_temp.as_rider(:A);
+SELECT fn_archive_spot((SELECT spot_id FROM crew_yard));
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect_error('an archived spot can''t be picked',
+    $q$SELECT fn_create_event('LOT_DAY', 'Jay Again', now() + interval '8 days', 'Kalamazoo, MI',
+        p_spot_id => (SELECT spot_id FROM crew_yard))$q$, 'Spot not found');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_archive_spot((SELECT spot_id FROM crew_yard), false);
+SELECT fn_set_spot_host((SELECT spot_id FROM crew_yard), (SELECT rider_id FROM ids WHERE handle = 'jay_new'), false);
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('the crew owner can take hosting back', (SELECT count(*) FROM vw_my_spots), 0::bigint);
+SELECT pg_temp.as_rider(:G);
+SELECT fn_remove_spot_access((SELECT spot_access_id FROM vw_spot_access WHERE org_slug = 'gus-crew'));
+SELECT pg_temp.expect('a crew can give a shared spot back', (SELECT count(*) FROM vw_my_spots), 0::bigint);
+
+-- Reminders 14 and 3 days out, to whoever manages the spot (crew spots: the crew owner).
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_record_spot_permission((SELECT spot_id FROM crew_yard), 'manager_written', p_expires_on => current_date + 14);
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_save_spot('Bree garage lot');
+SELECT FROM fn_record_spot_permission((SELECT spot_id FROM vw_my_spots WHERE name = 'Bree garage lot'), 'rented',
+    p_expires_on => current_date + 3);
+RESET ROLE;
+SELECT pg_temp.expect('reminders go out for permissions 14 and 3 days from expiring',
+    private.fn_run_permission_reminders(), 2);
+SELECT pg_temp.expect('…once each', private.fn_run_permission_reminders(), 0);
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('the crew owner gets the crew spot''s reminder',
+    (SELECT payload ->> 'spot_name' || '/' || (payload ->> 'days') FROM notification WHERE kind = 'spot_permission_expiring'),
+    'Crew Yard/14');
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect_error('riders can''t send reminders themselves',
+    'SELECT private.fn_run_permission_reminders()', 'permission denied');
+
+-- Time zones: an event's day is its own area's day.
+RESET ROLE;
+SELECT pg_temp.expect('every town has a time zone (Michigan''s Upper Peninsula line included)',
+    (SELECT string_agg(name || '=' || time_zone, ',' ORDER BY name) FROM place
+      WHERE (name, state) IN (('Kalamazoo', 'MI'), ('Menominee', 'MI'), ('Honolulu', 'HI'))),
+    'Honolulu=Pacific/Honolulu,Kalamazoo=America/Detroit,Menominee=America/Menominee');
+SELECT pg_temp.expect('no town is missing one', (SELECT count(*) FROM place WHERE time_zone IS NULL), 0::bigint);
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_save_spot('Waikiki lot');
+SELECT FROM fn_record_spot_permission((SELECT spot_id FROM vw_my_spots WHERE name = 'Waikiki lot'), 'permit',
+    p_expires_on => current_date + 4);
+-- 05:00 UTC on day +5 is still the evening of day +4 in Honolulu, but day +5 in Michigan.
+SELECT FROM fn_create_event('LOT_DAY', 'Island Lot Day',
+    CAST ( current_date + 5 AS TIMESTAMP ) AT TIME ZONE 'UTC' + interval '5 hours', 'Honolulu, HI',
+    p_visibility => 'public', p_spot_id => (SELECT spot_id FROM vw_my_spots WHERE name = 'Waikiki lot'));
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Island Lot Day'),
+    jsonb_build_object('area_place_id', (SELECT place_id FROM place WHERE name = 'Honolulu' AND state = 'HI')));
+SELECT pg_temp.expect('a permission ending on the event''s local day covers it',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Island Lot Day')),
+    'confirmed');
+SELECT FROM fn_update_event((SELECT event_id FROM event WHERE title = 'Island Lot Day'),
+    jsonb_build_object('area_place_id', (SELECT place_id FROM place WHERE name = 'Kalamazoo' AND state = 'MI')));
+SELECT pg_temp.expect('…the same moment in Michigan is the next day, after it ran out',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM event WHERE title = 'Island Lot Day')),
+    'expired');
+
+-- Platform admins can delete a spot outright.
+SELECT pg_temp.expect_error('riders can''t delete a spot',
+    format('SELECT fn_delete_spot(%L, %L)', (SELECT spot_id FROM vw_my_spots WHERE name = 'Bree garage lot'), 'gone'),
+    'platform admins only');
+CREATE TEMP TABLE garage AS SELECT spot_id FROM vw_my_spots WHERE name = 'Bree garage lot';
+SELECT pg_temp.as_rider(:E);
+SELECT fn_delete_spot((SELECT spot_id FROM garage), 'duplicate');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('a deleted spot is gone with its records',
+    (SELECT count(*) FROM vw_my_spots WHERE name = 'Bree garage lot'), 0::bigint);
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)

@@ -8,6 +8,7 @@ import { EmptyState, Title, TypeSticker } from '../components/Street'
 import { useAttendees, useEvent, useEventUpdates, useViewAs, type Audience } from '../lib/api'
 import { errText, fmtDayTime, fmtTime, fromNow } from '../lib/format'
 import { detectPlatform, navigateUrl, wazeUrl } from '../lib/location'
+import { permissionBadge } from '../lib/permission'
 
 export function EventPage() {
   const { id = '' } = useParams()
@@ -85,7 +86,7 @@ export function EventPage() {
   const waze = wazeUrl(target)
   const revealFuture = card.location_reveal_at && new Date(card.location_reveal_at) > new Date()
   const inChat = card.i_can_manage || card.my_response === 'going' || card.my_response === 'maybe'
-  const permission = decorum?.permission_status
+  const permit = permissionBadge(decorum?.permission_status)
   const canInvite = !as && !card.i_can_manage && card.visibility === 'public' && card.my_response === 'going'
   const who = { invite_only: ['Private', 'Invite only', 'ok'], friends: ['Limited', card.host_org_id ? 'Friends + crew' : 'Friends', ''],
                 org: ['Limited', 'Crew only', ''], public: ['Public', 'Anyone on LotDaze', 'warn'] }[card.visibility ?? 'invite_only']
@@ -145,12 +146,12 @@ export function EventPage() {
       <RouteCard eventId={id} title={card.title ?? 'Route'} routeUrl={card.location_visible ? card.route_url : null} hidden={!card.location_visible} />
 
       <section className="card" style={{ padding: '4px 14px' }} aria-label="How this one runs">
-        {!['not_applicable', null, undefined].includes(permission) && (
+        {permit && (
           <div className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-            <span className={`badge ${permission === 'confirmed' ? 'ok' : 'warn'}`}>{permission === 'confirmed' ? '✓' : '!'}</span>
+            <span className={`badge ${permit.cls}`}>{permit.icon}</span>
             <div className="grow small">
-              <b>{permission === 'confirmed' ? 'Lot permission on file' : permission === 'expired' ? 'Lot permission has expired' : 'No lot permission on file'}</b>
-              <div className="muted">{permission === 'confirmed' ? 'The host has the owner’s OK for this date.' : 'Hosts: getting the owner’s OK keeps lots open for everyone.'}</div>
+              <b>{permit.title}</b>
+              <div className="muted">{permit.note}</div>
             </div>
           </div>
         )}

@@ -6,6 +6,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { useDecorum, useEventsNear, useHostedEvents, useMe, type NearEvent } from '../lib/api'
 import { dayKey, errText, fmtDay, fmtDayTime, fmtTime, fromNow, initials } from '../lib/format'
 import { useNear } from '../lib/near'
+import { hasPermission, permissionBadge } from '../lib/permission'
 
 const RANGES = [10, 25, 50, 100]
 
@@ -89,7 +90,7 @@ export function Home() {
                 </p>
                 <div className="badges">
                   {card.status === 'canceled' && <span className="badge bad">Canceled</span>}
-                  {d?.permission_status === 'confirmed' && <span className="badge ok">✓ Lot permission</span>}
+                  {hasPermission(d?.permission_status) && <span className={`badge ${permissionBadge(d?.permission_status)!.cls}`}>{permissionBadge(d?.permission_status)!.short}</span>}
                   {d?.officials_coordinated && <span className="badge ok">✓ Officials coordinated</span>}
                   {!card.location_visible && card.location_reveal_at && new Date(card.location_reveal_at) > new Date() &&
                     <span className="badge">Spot drops {fmtDayTime(card.location_reveal_at)}</span>}

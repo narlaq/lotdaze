@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
 import { EventForm, type EventFormValues, type Visibility } from '../components/EventForm'
 import { Title } from '../components/Street'
-import { useEvent, useEventForEdit, useUpdateEvent } from '../lib/api'
+import { useEvent, useEventForEdit, useSaveSpot, useUpdateEvent } from '../lib/api'
 import { errText, fromLocalInput, toLocalInput } from '../lib/format'
 
 export function EditEvent() {
@@ -14,6 +14,7 @@ export function EditEvent() {
   const src = useEventForEdit(id)
   const card = useEvent(id)
   const update = useUpdateEvent()
+  const saveSpot = useSaveSpot()
 
   if (src.isLoading || card.isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
   if (src.error || !src.data || !card.data?.card.i_can_manage)
@@ -30,12 +31,19 @@ export function EditEvent() {
     revealAt: toLocalInput(e.location_reveal_at), requiresRsvp: e.location_requires_rsvp,
     capacity: e.capacity ? String(e.capacity) : '',
     placeName: loc?.place_name ?? '', address: loc?.address ?? '', meetNotes: loc?.meet_notes ?? '',
+    spotId: loc?.spot_id ?? '', saveSpot: false,
     area: { label: e.general_area, placeId: e.area_place_id ?? undefined },
     pin: hasPin ? { lat: Number(loc!.latitude), lng: Number(loc!.longitude) } : null
   }
 
   // Compare form to what's saved; only changed fields go to the database.
-  const save = (f: EventFormValues) => {
+  const save = async (f: EventFormValues) => {
+    if (!f.spotId && f.saveSpot && f.placeName.trim()) {
+      const s = await saveSpot.mutateAsync({ name: f.placeName.trim(), address: f.address.trim(), lat: f.pin?.lat, lng: f.pin?.lng })
+        .catch(() => null)
+      if (!s) return
+      f = { ...f, spotId: s.spot_id }
+    }
     const ch: Record<string, unknown> = {}
     const diff = (key: string, before: unknown, after: unknown) => { if ((before ?? null) !== (after ?? null)) ch[key] = after ?? null }
     diff('event_type_code', initial.type, f.type)
@@ -50,14 +58,18 @@ export function EditEvent() {
     diff('capacity', initial.capacity || null, f.capacity || null); if ('capacity' in ch) ch.capacity = f.capacity ? Number(f.capacity) : null
     if (f.area && f.area.label !== initial.area?.label) { ch.general_area = f.area.label; ch.area_place_id = f.area.placeId ?? null }
 
-    const anySpot = !!(f.placeName.trim() || f.address.trim() || f.meetNotes.trim() || f.pin)
+    const anySpot = !!(f.spotId || f.placeName.trim() || f.address.trim() || f.meetNotes.trim() || f.pin)
     if (!anySpot && loc) ch.spot = null                                   // everything cleared = remove the spot
     else if (anySpot) {
-      diff('place_name', initial.placeName, f.placeName.trim())
-      diff('address', initial.address, f.address.trim())
+      // A saved spot brings its own place, address and pin; anything typed unlinks it (fn_update_event).
+      diff('spot_id', initial.spotId || null, f.spotId || null)
+      if (!f.spotId) {
+        diff('place_name', initial.placeName, f.placeName.trim())
+        diff('address', initial.address, f.address.trim())
+        diff('latitude', initial.pin?.lat, f.pin?.lat)
+        diff('longitude', initial.pin?.lng, f.pin?.lng)
+      }
       diff('meet_notes', initial.meetNotes, f.meetNotes.trim())
-      diff('latitude', initial.pin?.lat, f.pin?.lat)
-      diff('longitude', initial.pin?.lng, f.pin?.lng)
     }
     if (Object.keys(ch).length === 0) return nav(`/e/${id}/manage`)
     update.mutate({ eventId: id, changes: ch }, { onSuccess: () => nav(`/e/${id}/manage`, { replace: true }) })
@@ -70,7 +82,7 @@ export function EditEvent() {
       <p className="small muted" style={{ margin: 0 }}>Changing the time or the spot posts a note to everyone who can see the event (it never includes the spot itself).</p>
       <EventForm mode="edit" initial={initial} homeLabel={initial.area?.label ?? ''}
         hostLabel={c.host_org_name ?? undefined}
-        pending={update.isPending} error={update.error} submitLabel={() => 'Save changes'} onSubmit={save} />
+        pending={update.isPending || saveSpot.isPending} error={saveSpot.error ?? update.error} submitLabel={() => 'Save changes'} onSubmit={save} />
     </main>
   )
 }
