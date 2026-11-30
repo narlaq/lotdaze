@@ -23,7 +23,7 @@ No infinite feed: home is *what's coming up and who's going*.
 | Permission for private lots | A saved spot can carry a **permission record** (who, written/verbal, granted/expires). Events at that spot show **Permission confirmed / expired / unconfirmed**. Never required to publish. |
 | Coordinate ride outs with local officials | Optional **coordination record** (agency, who was contacted, permit #, escort) + roles: road captain, sweep, marshal |
 | House rules | RSVP'ing *going/maybe* to an event with house rules = acknowledging them (timestamped) |
-| Leave it better | Host files a short **after-event report**: attendance, lot left clean, incidents, police contact |
+| Leave it better | Host files a short **after-event report** (Manage page, once the event starts; a nudge 3 hours after it ends): attendance, lot left clean, incidents, police contact. Only hosts and moderators read it; public stats use totals only |
 | Grown adults only | 18+ self-attestation + terms acceptance at sign-up. Use at your own risk. |
 
 ### 3. Messaging serves the meetup

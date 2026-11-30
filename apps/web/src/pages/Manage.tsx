@@ -1,12 +1,14 @@
-// The host's home base for one event: countdown, checklist, invites, updates, edit, view-as, cancel.
+// The host's home base for one event: countdown, checklist, invites, updates, edit, view-as, cancel,
+// and the after-event report once the event has started.
 // Everything here is read from views the host is allowed to see; every change goes through a fn_*.
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon } from '../components/Icons'
+import { EventReportCard } from '../components/EventReport'
 import { Invites } from '../components/Invites'
 import { RouteEditor } from '../components/Route'
 import { Title, TypeSticker } from '../components/Street'
-import { useEvent, useEventUpdates, useHostedEvent, usePostEventUpdate } from '../lib/api'
+import { useEvent, useEventTypes, useEventUpdates, useHostedEvent, usePostEventUpdate } from '../lib/api'
 import { errText, fmtDayTime, fromNow } from '../lib/format'
 import { hasPermission } from '../lib/permission'
 
@@ -21,6 +23,7 @@ export function Manage() {
   const ev = useEvent(id)
   const hosted = useHostedEvent(id)
   const updates = useEventUpdates(id)
+  const types = useEventTypes()
   const post = usePostEventUpdate()
   const [note, setNote] = useState('')
   const [kind, setKind] = useState<'info' | 'heads_up'>('info')
@@ -38,6 +41,9 @@ export function Manage() {
   const canceled = h.status === 'canceled'
   const editable = !over && !canceled && h.status !== 'completed'
   const vis = VIS[h.visibility ?? 'invite_only']
+  const started = new Date(h.starts_at!) <= now
+  const canReport = started && !['canceled', 'postponed', 'draft'].includes(h.status ?? '')
+  const moving = !!types.data?.find((t) => t.code === h.event_type_code)?.is_moving
 
   // The countdown. Each step: when, and whether it's behind us.
   const spotWhen = !h.place_name ? null
@@ -81,6 +87,8 @@ export function Manage() {
           {h.status !== 'scheduled' && <> · <span className={`badge ${canceled ? 'bad' : ''}`}>{h.status}</span></>}
         </p>
       </div>
+
+      {canReport && <EventReportCard eventId={id} moving={moving} goingCount={Number(card.going_count ?? 0)} />}
 
       {editable && <Link to={`/e/${id}/edit`} className="btn ink block">Edit details</Link>}
       <div className="row">

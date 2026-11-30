@@ -158,15 +158,18 @@ export function Me() {
   )
 }
 
-/** One alert: a spot shared with me, or a permission running out. Tap through, or dismiss. */
+/** One alert: a spot shared with me, a permission running out, or a report due. Tap through, or dismiss. */
 function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
-  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string }
-  const text = n.kind === 'spot_shared'
+  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string; event_id?: string; title?: string }
+  const text = n.kind === 'event_report_due'
+    ? <>How did <b>{p.title}</b> go? File the after-event report.</>
+    : n.kind === 'spot_shared'
     ? <>A spot was shared with you: <b>{p.spot_name}</b></>
     : <>Lot permission for <b>{p.spot_name}</b> ends in {p.days} days ({p.expires_on}). Renew it or record a new one.</>
+  const to = n.kind === 'event_report_due' && p.event_id ? `/e/${p.event_id}/manage` : p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'
   return (
     <div className="card row" style={{ borderColor: 'var(--paint)' }}>
-      <Link to={p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'} className="grow small" style={{ textDecoration: 'none' }} onClick={onDone}>{text}</Link>
+      <Link to={to} className="grow small" style={{ textDecoration: 'none' }} onClick={onDone}>{text}</Link>
       <button className="link-btn small" onClick={onDone} aria-label="Dismiss">Got it</button>
     </div>
   )
