@@ -205,3 +205,23 @@ dialog.photo-viewer::backdrop { background: rgba(0, 0, 0, .8); }
 .route-map { width: 100%; border-radius: 12px; overflow: hidden; background: var(--raised); border: 1px solid var(--line); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
 .bike-photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; background: var(--raised); }
+
+/* ---------- Proper BoltStack: stack + washer pages ---------- */
+.washer-card { border-left: 5px solid var(--vibe); padding-left: 12px; }
+.washer-toggle { display: flex; gap: 12px; align-items: center; border: 0; background: none; padding: 0; color: inherit;
+                 text-align: left; font: inherit; cursor: pointer; min-height: 44px; }
+.washer-kicker { display: block; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--soft); }
+.washer-name { display: block; line-height: 1.3; }
+.washer-title { margin: 2px 0 0; font-size: 22px; line-height: 1.25; }
+.serial-chip { font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; margin-top: 4px; }
+.washer-details { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.washer-details p { margin: 0 0 8px; }
+.washer-verdict { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; border-radius: 14px; text-align: center; }
+.washer-verdict.ok { background: var(--go-soft); color: var(--go); }
+.washer-verdict.bad { background: var(--stop-soft); color: var(--stop); }
+.washer-serial { font-family: 'Stencil', system-ui, sans-serif; font-size: 34px; letter-spacing: .06em; line-height: 1; }
+.washer-photo { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; flex-basis: 0; }
+.washer-photo button { border: 0; padding: 0; background: none; cursor: zoom-in; border-radius: 12px; overflow: hidden; line-height: 0; }
+.washer-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.washer-photo-empty { aspect-ratio: 1; border: 2px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column;
+                      align-items: center; justify-content: center; gap: 8px; color: var(--soft); font-size: 13px; opacity: .8; }
