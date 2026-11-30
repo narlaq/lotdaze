@@ -23,7 +23,7 @@ No infinite feed: home is *what's coming up and who's going*.
 | Permission for private lots | A saved spot can carry a **permission record** (who, written/verbal, granted/expires). Events at that spot show **Permission confirmed / expired / unconfirmed**. Never required to publish. |
 | Coordinate ride outs with local officials | Optional **coordination record** (agency, who was contacted, permit #, escort) + roles: road captain, sweep, marshal |
 | House rules | RSVP'ing *going/maybe* to an event with house rules = acknowledging them (timestamped) |
-| Leave it better | Host files a short **after-event report**: attendance, lot left clean, incidents, police contact |
+| Leave it better | Host files a short **after-event report** (Manage page, once the event starts; a nudge 3 hours after it ends): attendance, lot left clean, incidents, police contact. Only hosts and moderators read it; public stats use totals only |
 | Grown adults only | 18+ self-attestation + terms acceptance at sign-up. Use at your own risk. |
 
 ### 3. Messaging serves the meetup
@@ -74,7 +74,8 @@ exist on their own; they can be linked, and either can exist without the other.
   written to an **append-only ledger** where each entry carries a fingerprint (SHA-256) of the one
   before it — edits after the fact are detectable by `fn_pbs_verify_ledger()`.
 - **Public verification.** Anyone can look up a washer serial or holder code and see what it was
-  earned for, when, how many witnessed it, and who stamped it.
+  earned for, when, how many witnessed it, and when it was stamped (not by whom — that would reveal
+  who is staff). Page plan: docs/boltstack-public.md.
 - **One account per profile.** One active link per holder and per rider, enforced by the database.
 - **Migration** (new account edge cases): confirmed by the old account, *or* approved by a PBS admin
   after a waiting period with a witness statement. Both sides notified; old link archived.

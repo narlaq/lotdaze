@@ -298,6 +298,28 @@ SELECT FROM fn_respond_dm_request((SELECT conversation_id FROM vw_my_conversatio
 SELECT FROM fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'Appreciate it!');
 SELECT pg_temp.expect('accepted DM flows both ways',
     (SELECT count(*) FROM message m JOIN vw_my_conversations v USING (conversation_id) WHERE v.kind = 'dm'), 2::bigint);
+
+-- Quoting stays inside the chat (023).
+RESET ROLE;
+CREATE TEMP TABLE quote_ids AS
+    SELECT
+        (SELECT message_id FROM message WHERE body = 'Saw your stoppies, sick') AS dm_msg
+        , (SELECT message_id FROM message WHERE body = 'Who''s bringing the cones?') AS other_chat_msg;
+GRANT SELECT ON quote_ids TO authenticated;
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('a rider can quote a message in the same chat',
+    (fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'Thanks, been practicing',
+        p_reply_to => (SELECT dm_msg FROM quote_ids))).reply_to_id = (SELECT dm_msg FROM quote_ids), true);
+SELECT pg_temp.expect_error('quoting a message from another chat is refused',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'look at this',
+        p_reply_to => (SELECT other_chat_msg FROM quote_ids))$q$, 'only quote a message from this chat');
+SELECT pg_temp.as_rider(:C);
+SELECT fn_delete_message((SELECT dm_msg FROM quote_ids));
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('a deleted message can''t be quoted',
+    $q$SELECT fn_send_message((SELECT conversation_id FROM vw_my_conversations WHERE kind = 'dm'), 'what was that?',
+        p_reply_to => (SELECT dm_msg FROM quote_ids))$q$, 'only quote a message from this chat');
 SELECT pg_temp.as_rider(:A);
 SELECT pg_temp.expect_error('cannot DM someone who blocked you',
     $q$SELECT fn_start_dm((SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))$q$, 'Rider not found');
@@ -1280,6 +1302,47 @@ SELECT fn_delete_spot((SELECT spot_id FROM garage), 'duplicate');
 SELECT pg_temp.as_rider(:B);
 SELECT pg_temp.expect('a deleted spot is gone with its records',
     (SELECT count(*) FROM vw_my_spots WHERE name = 'Bree garage lot'), 0::bigint);
+
+-- =============================================================================
+-- 26. AFTER-EVENT REPORT (024): reminder, ride outs, text limits
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('RIDE_OUT', 'Done Ride Out', now() - interval '50 minutes', 'Kalamazoo, MI',
+    p_visibility => 'public', p_ends_at => now() - interval '10 minutes');
+RESET ROLE;
+-- Test setup: move it back so it ended two hours ago.
+UPDATE event SET starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours' WHERE title = 'Done Ride Out';
+SELECT pg_temp.expect('no nudge before the reminder delay (3 hours after the end)',
+    (private.fn_run_event_report_reminders() >= 0
+     AND NOT EXISTS (SELECT 1 FROM notification WHERE kind = 'event_report_due' AND payload ->> 'title' = 'Done Ride Out')), true);
+UPDATE app_setting SET value = '1' WHERE key = 'event_report_reminder_hours';
+SELECT FROM private.fn_run_event_report_reminders();
+SELECT FROM private.fn_run_event_report_reminders();
+SELECT pg_temp.expect('the host gets one nudge once the delay has passed',
+    (SELECT count(*) FROM notification WHERE kind = 'event_report_due' AND payload ->> 'title' = 'Done Ride Out'
+       AND rider_id = (SELECT rider_id FROM ids WHERE handle = 'ace_wheelies')), 1::bigint);
+SELECT pg_temp.expect('no nudge for an event that already has its report',
+    (SELECT count(*) FROM notification WHERE kind = 'event_report_due' AND payload ->> 'title' = 'Past Lot Day'), 0::bigint);
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('notes are capped at 2,000 characters',
+    format('SELECT fn_file_event_report(%L, 12, p_notes => %L)', (SELECT event_id FROM event WHERE title = 'Done Ride Out'), repeat('x', 2001)),
+    'event_report_notes_length');
+SELECT FROM fn_file_event_report((SELECT event_id FROM event WHERE title = 'Done Ride Out'), 12, true,
+    p_police_contact => 'escort', p_notes => '   ');
+SELECT pg_temp.expect('a ride out has no "left the lot clean", and blank notes are stored as none',
+    (SELECT COALESCE ( CAST ( lot_left_clean AS TEXT ), 'n/a' ) || '/' || COALESCE ( notes, 'none' ) || '/' || police_contact
+     FROM event_report WHERE event_id = (SELECT event_id FROM event WHERE title = 'Done Ride Out')), 'n/a/none/escort');
+SELECT pg_temp.expect('filing the report clears the nudge',
+    (SELECT read_at IS NOT NULL FROM notification WHERE kind = 'event_report_due' AND payload ->> 'title' = 'Done Ride Out'), true);
+SELECT FROM fn_file_event_report((SELECT event_id FROM event WHERE title = 'Done Ride Out'), 15,
+    p_incident_count => 1::smallint, p_incident_summary => 'Lowside at the light, rider OK', p_police_contact => 'escort');
+SELECT pg_temp.expect('the host can amend the report; still one report per event',
+    (SELECT count(*) || '/' || max(attendance_estimate) || '/' || max(incident_count) FROM event_report
+      WHERE event_id = (SELECT event_id FROM event WHERE title = 'Done Ride Out')), '1/15/1');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('riders who aren''t hosts can''t read the report',
+    (SELECT count(*) FROM event_report WHERE event_id = (SELECT event_id FROM event WHERE title = 'Done Ride Out')), 0::bigint);
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)

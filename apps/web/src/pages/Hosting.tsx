@@ -31,9 +31,13 @@ export function Hosting() {
             <p className="ev-meta">
               <span className={`badge ${v[2]}`}>{v[0]}</span> <b className="go">{e.going_count ?? 0} going</b> · {e.maybe_count ?? 0} maybe
               {e.status === 'canceled' && <> · <span className="badge bad">canceled</span></>}
+              {e.status === 'completed' && <> · <span className="badge ok">✓ report filed</span></>}
             </p>
             {needsInvites && <p className="small" style={{ margin: '6px 0 0', color: 'var(--paint-text)', fontWeight: 700 }}>No one invited yet — nobody can see it.</p>}
             {!e.place_name && label === 'Coming up' && <p className="small muted" style={{ margin: '4px 0 0' }}>Spot not added yet.</p>}
+            {label === 'Done & canceled' && e.status === 'scheduled' && new Date(e.starts_at!).getTime() <= now && (
+              <p className="small" style={{ margin: '6px 0 0', color: 'var(--paint-text)', fontWeight: 700 }}>After-event report not filed yet.</p>
+            )}
           </Link>
         )
       })}

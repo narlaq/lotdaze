@@ -86,7 +86,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-11-29)
+## Status (2026-11-30)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -113,7 +113,10 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   may host there, sharing a spot with a rider or crew (contact details stay private), `confirmed_verbal`
   ("Verbal OK" badge; counts as confirmed in stats), reminders 14/3 days before expiry (pg_cron),
   `place.time_zone` so an event's date is its own area's, `fn_update_event` takes `spot_id` and unlinks
-  the spot when the place is retyped. Scenario test: 270 checks.
+  the spot when the place is retyped. 023: quoting a message — only from the same chat, not deleted,
+  not a system note (the quote is drawn from the original, never copied). 024 after-event report: text
+  capped at 2,000, ride outs skip "lot left clean", one `event_report_due` nudge to the host
+  `event_report_reminder_hours` (3) after the end, cleared when filed (pg_cron hourly). Scenario test: 281 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
@@ -123,9 +126,12 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   sign in (code + link), welcome (handle, 18+, terms, home city), home (near/range feed, inline
   RSVP + house-rules ack), find-events-near, event (hidden/revealed spot, Navigate/Waze, decorum,
   who's going, host updates, view-as preview), host (create event: Private/Limited/Public + spot rules),
-  hosting list + manage page (countdown, checklist, invites, updates, cancel) + edit, messages + thread (realtime, @/# chips, no forward/copy,
-  report/delete), People tab (friends, add by handle/search, requests, "you rode with", crews),
-  my QR code + /add/:code, Privacy (circles, guest list, findable, blocked), me (profile picture, home city,
+  hosting list + manage page (countdown, checklist, invites, updates, cancel, after-event report once
+  started — `components/EventReport.tsx`; Hosting flags past events with no report) + edit, messages + thread (realtime, @/# chips, no forward/copy,
+  report/delete, quote within the chat; fills the visible screen above the phone keyboard via visualViewport,
+  only the list scrolls; Enter sends / Shift+Enter new line on a computer, Enter = new line on a phone — `lib/composer.ts`), People tab (friends, add by handle/search, requests, "you rode with", crews),
+  my QR code + /add/:code, Privacy (circles, guest list, findable, blocked), tap a profile picture to see it bigger
+  (`components/PhotoViewer.tsx`), me (profile picture, home city,
   garage bikes + one photo each, PBS count, theme, stats opt-out), route import (manage) + route map/GPX (event),
   rider profile /r/:handle (handle, garage, shown crews; add/message/unfriend/block), crew page /c/:slug
   (join/request/accept invite/leave, roster, admin: approve, invite by handle, roles, remove/ban) + edit
@@ -138,11 +144,12 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   database was the cause of a "permission denied for table rider" report after 015.
 - Lot permission (022): Me → My spots, spot page (records, sharing, crew hosts, archive), crew spots on
   the crew page, saved-spot picker + "Save this spot" in Host/Edit, Verbal OK badge, alerts on Me.
-- Not built yet in the app: video (links only for now), officials coordination UI, after-event report UI,
+- Not built yet in the app: video (links only for now), officials coordination UI,
   report-a-rider UI, crew search/discovery, crew logos, PBS logging/witness/stamp screens, notifications/push.
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
-- Next: import the real PBS catalog (100 accomplishments, vibes) from the Proper BoltStack site's
-  data file; decide which PBS partials show publicly; Storage for permission proof photos + staff "verified" flag (docs/permissions.md "Later"); video later.
+- Next: Proper BoltStack public pages + access without a LotDaze account — plan and questions in
+  docs/boltstack-public.md (decide the permanent address before printing QR codes). Import the real PBS
+  catalog (100 accomplishments, vibes) from the Proper BoltStack site's data file; Storage for permission proof photos + staff "verified" flag (docs/permissions.md "Later"); video later.
 - Name: **LotDaze**, adopted 2026-11-29. A web search found no other app, brand, or social account
   using it, and lotdaze.com looked unregistered. Not yet checked in the USPTO trademark database.

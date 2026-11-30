@@ -25,3 +25,14 @@ export function parseMessage(body: string): Part[] {
 }
 
 export const eventToken = (id: string) => `{{event:${id}}}`
+
+/** A message as plain text (chips spelled out), for the quote preview. */
+export function plainText(body: string) {
+  return parseMessage(body).map((p) => (p.kind === 'text' ? p.text : p.kind === 'rider' ? `@${p.handle}` : '#event')).join('')
+}
+
+/** The first line or so of a message, for a quote. */
+export function snippet(body: string, max = 90) {
+  const t = plainText(body).replace(/\s+/g, ' ').trim()
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t
+}

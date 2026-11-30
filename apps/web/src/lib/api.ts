@@ -194,6 +194,37 @@ export const useHostedEvent = (id: string) =>
     queryFn: async () => maybe(await supabase.from('vw_my_hosted_events').select('*').eq('event_id', id).maybeSingle())
   })
 
+// ---------- After-event report (006, 024) ----------
+// Hosts file it once the event has started; filing again amends it. Only hosts and moderators can
+// read it; the public stats use totals only.
+export type EventReport = Tables<'event_report'>
+export const useEventReport = (eventId: string) =>
+  useQuery({
+    queryKey: ['event_report', eventId],
+    queryFn: async () => maybe(await supabase.from('event_report').select('*').eq('event_id', eventId).maybeSingle())
+  })
+
+export type EventReportInput = {
+  eventId: string; attendance: number | null; lotLeftClean: boolean | null; incidentCount: number
+  incidentSummary: string; policeContact: string; notes: string
+}
+export function useFileEventReport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: EventReportInput) =>
+      ok(await supabase.rpc('fn_file_event_report', {
+        p_event: v.eventId, p_attendance_estimate: v.attendance as number, p_lot_left_clean: v.lotLeftClean ?? undefined,
+        p_incident_count: v.incidentCount, p_incident_summary: v.incidentSummary || undefined,
+        p_police_contact: v.policeContact, p_notes: v.notes || undefined
+      })),
+    onSuccess: (_r, v) => {
+      qc.invalidateQueries({ queryKey: ['event_report', v.eventId] })
+      qc.invalidateQueries({ queryKey: ['hosted'] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })
+    }
+  })
+}
+
 /** The raw event + spot, for the edit form (hosts can read both). */
 export function useEventForEdit(id: string) {
   return useQuery({
@@ -344,8 +375,8 @@ export function useThread(conversationId: string | undefined) {
 export function useSendMessage(conversationId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: { body: string; kind?: 'text' | 'location' }) =>
-      ok(await supabase.rpc('fn_send_message', { p_conv: conversationId, p_body: v.body, p_kind: v.kind ?? 'text' })),
+    mutationFn: async (v: { body: string; kind?: 'text' | 'location'; replyTo?: string }) =>
+      ok(await supabase.rpc('fn_send_message', { p_conv: conversationId, p_body: v.body, p_kind: v.kind ?? 'text', p_reply_to: v.replyTo })),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['thread', conversationId] })
       qc.invalidateQueries({ queryKey: ['conversations'] })
@@ -674,13 +705,13 @@ export function useSpotAction() {
   })
 }
 
-// ---------- Notifications (spot shared with me, a permission running out) ----------
+// ---------- Notifications (spot shared with me, a permission running out, a report due) ----------
 export type Notice = Tables<'notification'>
 export const useNotifications = () =>
   useQuery({
     queryKey: ['notifications'],
     queryFn: async () => ok(await supabase.from('notification').select('*').is('read_at', null)
-      .in('kind', ['spot_shared', 'spot_permission_expiring']).order('created_at', { ascending: false }).limit(20))
+      .in('kind', ['spot_shared', 'spot_permission_expiring', 'event_report_due']).order('created_at', { ascending: false }).limit(20))
   })
 
 export function useMarkNoticeRead() {

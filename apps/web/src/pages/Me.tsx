@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PlacePicker } from '../components/PlacePicker'
 import { Title } from '../components/Street'
-import { useAddBike, useGaragePhotos, useHostedEvents, useMarkNoticeRead, useMe, useMyAwards, useMyBikes, useMySpots, useNotifications, useSetAvatar, useSetBikePhoto, useUpdateMe, type Notice } from '../lib/api'
+import { avatarSrc, useAddBike, useGaragePhotos, useHostedEvents, useMarkNoticeRead, useMe, useMyAwards, useMyBikes, useMySpots, useNotifications, useSetAvatar, useSetBikePhoto, useUpdateMe, type Notice } from '../lib/api'
 import { daysUntil } from '../lib/permission'
 import { Avatar } from '../components/Avatar'
+import { PhotoViewer } from '../components/PhotoViewer'
 import { errText } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { useTheme, type ThemeMode } from '../lib/theme'
@@ -21,6 +22,7 @@ export function Me() {
   const markRead = useMarkNoticeRead()
   const { mode, setMode } = useTheme()
   const [editCity, setEditCity] = useState(false)
+  const [viewPic, setViewPic] = useState(false)
   const [bike, setBike] = useState({ make: '', model: '', year: '' })
   const setAvatar = useSetAvatar()
   const setBikePhoto = useSetBikePhoto()
@@ -40,11 +42,17 @@ export function Me() {
   return (
     <main className="page">
       <section className="row" style={{ gap: 14 }}>
-        <button type="button" onClick={() => avatarInput.current?.click()} aria-label="Change profile picture"
+        <button type="button" onClick={() => (me.avatar_url ? setViewPic(true) : avatarInput.current?.click())}
+          aria-label={me.avatar_url ? 'See or change profile picture' : 'Add a profile picture'}
           style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', position: 'relative' }} disabled={setAvatar.isPending}>
-          <Avatar handle={me.handle} path={me.avatar_url} size="lg" />
+          <Avatar handle={me.handle} path={me.avatar_url} size="lg" viewable={false} />
           <span className="sticker host" style={{ position: 'absolute', bottom: -4, right: -6 }}>{setAvatar.isPending ? '…' : me.avatar_url ? 'Edit' : '+ Pic'}</span>
         </button>
+        {me.avatar_url && (
+          <PhotoViewer src={avatarSrc(me.avatar_url)!} caption={`@${me.handle}`} open={viewPic} onClose={() => setViewPic(false)}>
+            <button className="btn paint" style={{ minHeight: 40 }} onClick={() => { setViewPic(false); avatarInput.current?.click() }}>Change</button>
+          </PhotoViewer>
+        )}
         <input ref={avatarInput} type="file" accept="image/*" hidden
           onChange={(e) => { const f = e.target.files?.[0]; if (f) setAvatar.mutate({ file: f, oldPath: me.avatar_url }); e.target.value = '' }} />
         <div className="grow">
@@ -150,15 +158,18 @@ export function Me() {
   )
 }
 
-/** One alert: a spot shared with me, or a permission running out. Tap through, or dismiss. */
+/** One alert: a spot shared with me, a permission running out, or a report due. Tap through, or dismiss. */
 function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
-  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string }
-  const text = n.kind === 'spot_shared'
+  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string; event_id?: string; title?: string }
+  const text = n.kind === 'event_report_due'
+    ? <>How did <b>{p.title}</b> go? File the after-event report.</>
+    : n.kind === 'spot_shared'
     ? <>A spot was shared with you: <b>{p.spot_name}</b></>
     : <>Lot permission for <b>{p.spot_name}</b> ends in {p.days} days ({p.expires_on}). Renew it or record a new one.</>
+  const to = n.kind === 'event_report_due' && p.event_id ? `/e/${p.event_id}/manage` : p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'
   return (
     <div className="card row" style={{ borderColor: 'var(--paint)' }}>
-      <Link to={p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'} className="grow small" style={{ textDecoration: 'none' }} onClick={onDone}>{text}</Link>
+      <Link to={to} className="grow small" style={{ textDecoration: 'none' }} onClick={onDone}>{text}</Link>
       <button className="link-btn small" onClick={onDone} aria-label="Dismiss">Got it</button>
     </div>
   )

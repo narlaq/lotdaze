@@ -1,0 +1,113 @@
+# Proper BoltStack — public pages and access without a LotDaze account
+
+**Status:** plan, waiting on Lucas's answers (questions at the bottom). Written 2026-11-30.
+
+Goal: anyone who earned washers can see their stack, and anyone can check that a washer is real, whether
+or not they use LotDaze. LotDaze stays one way in, not the only way.
+
+## What exists today
+
+| Piece | Where | Who can use it |
+|---|---|---|
+| Stack page `/pbs/<PB-code>` | LotDaze app, works signed out | anyone with the code. Shows the holder's name and **stamped propers only** (accomplishment, vibe, serial, stamped date) |
+| `fn_pbs_holder_stack(code)` | database, open to everyone | feeds the page above |
+| `fn_pbs_verify_washer(serial)` | database, open to everyone | what a washer is for, the holder, when and where (city), how many witnessed it, stamped date, valid or voided. **No page uses it yet** |
+| `fn_pbs_catalog()` | database, open to everyone | vibes and accomplishments. No page in the app |
+| `fn_pbs_ledger_head()` / `fn_pbs_verify_ledger()` | database, open to everyone | proof the record hasn't been edited. No page |
+| Me → Proper BoltStack | LotDaze app, signed in | your whole stack, including partials (logged, witnessed, waiting for a stamp) |
+| Staff-made stacks | lot days | a card with a PB- code (public) and a one-time claim code (secret) to link the stack to an account later |
+
+So a rider without LotDaze can already open `/pbs/<their code>` and see their stamped washers. They
+can't see anything still in progress ("witnessed, waiting for a stamp"). Today only a linked LotDaze
+account can see that.
+
+## What's missing or risky
+
+1. **Printed links are forever.** Cards and washers will carry a URL or QR code. Today that would be
+   `lotdaze.recd-it.app/pbs/…`, which is a borrowed domain. If the address moves, every printed card breaks.
+   This must be decided **before** cards with QR codes are printed.
+2. **Rough page.** No grouping by vibe, no progress ("4 of 12 in Wheelies"), no link to verify a washer.
+3. **No washer check page.** "Scan this washer → it's real, earned by X on Y" doesn't exist.
+4. **The page looks like LotDaze.** Someone who only knows Proper BoltStack lands on another brand and
+   may think they need a LotDaze account (which is 18+ and asks for terms).
+5. **In-progress work is invisible without an account** (see above).
+6. **Claim codes have no attempt limit.** Fine while they're one-time and only link an account. If they
+   ever become a "view key" (option B below), they need an attempt limit.
+
+## Proposed pages
+
+All read-only and work signed out. Same data as now, through the open functions above.
+
+**A. Stack page** `/pbs/<code>`
+- Holder name, code, "stacking since", count of propers.
+- Propers grouped by vibe, each vibe with progress (stamped / in the vibe). Season drops and limited
+  editions tagged.
+- Each washer: name, serial, stamped date, city, witness count. Tap → washer page.
+- A share button and a QR code for this page (for the holder to show people).
+- Footer: "Record checked: ledger intact as of <time>" (from `fn_pbs_verify_ledger`).
+- If partials are allowed (question 3): a "Waiting for a stamp" section with the witnessed count.
+
+**B. Washer page** `/pbs/w/<serial>` (what a washer's QR points to)
+- Big VALID or VOIDED. What it was earned for, by whom (holder name, links to the stack), when, city,
+  witnesses, stamped date. A voided washer shows when it was voided.
+- No stamper name (the function doesn't return it, and it would reveal who is staff).
+
+**C. Catalog** `/pbs/catalog`: vibes and accomplishments, current season drops, and "Propose one"
+(links to the proposal form on the Proper BoltStack site).
+
+**D. Lookup** `/pbs`: type a PB- code or a washer serial and go.
+
+**Look:** Proper BoltStack branding on these pages (its own name and colors), no LotDaze tab bar, no
+sign-in prompt. A small "Track your stack in LotDaze (18+)" link at the bottom is the only cross-sell.
+
+## Where the pages live
+
+| Option | How | Good | Not so good |
+|---|---|---|---|
+| 1. LotDaze app (today) | Routes in `apps/web`, signed-out | one codebase, already works | LotDaze's borrowed domain; LotDaze look unless styled separately |
+| 2. The Proper BoltStack site | `properboltstack.github.io`, small JS calling the same open functions | its own brand, already exists | second codebase; GitHub Pages can't do `/pbs/<code>` paths cleanly (needs `?code=` or a 404 trick); the site's address is GitHub's, not yours |
+| 3. **Own domain → same app** (recommended) | Buy e.g. `properboltstack.com` (~$10–15/yr), point it at the same Cloudflare Worker; the app shows only the PBS pages on that hostname | one codebase, its own brand, **permanent printed links you control** | a yearly domain bill. Buying it doesn't announce anything — the domain can sit quiet until launch |
+
+Recommendation: build pages A–D in the app now (they're needed whichever option wins) with PBS styling.
+Decide the domain before printing any QR codes. With option 3, `properboltstack.github.io` can keep the
+catalog/proposal pages, or forward to the new domain.
+
+## Access without a LotDaze account
+
+| Option | What the holder gets | Work | Notes |
+|---|---|---|---|
+| **A. Public page only** (today) | stamped washers | none | in-progress stays hidden |
+| **B. Card key** | everything on their stack, including in-progress, by entering the claim code from their card on the stack page | small: one read function + an attempt limit + "reissue code" for staff | the code keeps working as a view key until the stack is linked to an account; after that the account is the key. Lost card → staff reissue |
+| **C. Proper BoltStack sign-in** | email code sign-in just for their stack, no LotDaze profile | large: every PBS function assumes a LotDaze rider today; adds emails to PBS | goes against "no separate PBS login" (concept.md). Not recommended now |
+| **D. Show in-progress publicly** | everything, by code, no key | tiny | answers "what's public" (concept.md open question) the simple way; partials could be visible before they're proven |
+
+Recommendation: **A now plus B**. B keeps in-progress work private without forcing an account, and it
+uses the card people already get at lot days. If you'd rather make partials public (D), B isn't needed.
+
+What a no-account holder still can't do (and doesn't need to): witness for others or log awards
+themselves. Staff and friends with accounts do that for them (`p_for_holder_code`,
+`fn_pbs_staff_record_witness`).
+
+## Questions for Lucas
+
+Answer inline (after each `>`), then I'll build.
+
+1. **Permanent address for printed QR codes:** buy a Proper BoltStack domain (option 3), use
+   `properboltstack.github.io` (option 2), or keep it under LotDaze for now and don't print QR codes yet?
+   >
+2. **Where pages live:** in the LotDaze app with PBS styling (recommended), or on the static site?
+   >
+3. **In-progress work public?** Show "witnessed, waiting for a stamp" on the public stack page, or keep it
+   to the holder (account or card key)?
+   >
+4. **Card key (B):** let the claim code also open the full private view until the stack is linked?
+   >
+5. **Voided washers:** show them as VOIDED on the washer page (recommended, it's the point of
+   verification), or hide them?
+   >
+6. **Ages:** LotDaze is 18+. Can Proper BoltStack holders be under 18 (staff-made stacks at a lot day)?
+   If yes, public pages should show a nickname only, never a photo, and we should say so on the card.
+   >
+7. **Names on public pages:** the stack's display name is public. Keep it free choice, or guide staff to
+   write a riding nickname rather than a real name on staff-made stacks?
+   >
