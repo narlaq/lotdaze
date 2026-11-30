@@ -2861,7 +2861,7 @@ isOneToOne: false
                            },
 "fn_pbs_holder_stack":
 { Args: { "p_holder_code": string }; Returns: {
-              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"evidence_guidance": string,"holder_name": string,"is_capstone": boolean,"performed_at": string,"photo_path": string,"serial": string,"stamped_at": string,"vibe": string,"vibe_code": string,"vibe_color": string,"witness_count": number
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"evidence_guidance": string,"holder_name": string,"is_capstone": boolean,"performed_at": string,"performed_on": string,"photo_path": string,"serial": string,"stamped_at": string,"stamped_on": string,"stamper_initials": string,"vibe": string,"vibe_code": string,"vibe_color": string,"witness_count": number
             }[]
                            },
 "fn_pbs_ledger_head":
@@ -2901,7 +2901,7 @@ isOneToOne: false
 { Args: { "p_award": string,"p_statement": string,"p_witness_code": string }; Returns: undefined
                            },
 "fn_pbs_stamp":
-{ Args: { "p_award": string,"p_material"?: string,"p_serial": string }; Returns: string
+{ Args: { "p_award": string,"p_initials"?: string,"p_material"?: string,"p_serial": string,"p_stamped_on"?: string }; Returns: string
                            },
 "fn_pbs_upsert_accomplishment":
 { Args: { "p_available_from"?: string,"p_available_until"?: string,"p_capstone"?: boolean,"p_code": string,"p_description"?: string,"p_evidence_guidance"?: string,"p_kind"?: string,"p_min_witnesses"?: number,"p_name": string,"p_number"?: number,"p_season_label"?: string,"p_sort"?: number,"p_status"?: string,"p_vibe_code": string }; Returns: undefined
@@ -2921,7 +2921,7 @@ isOneToOne: false
                            },
 "fn_pbs_washer":
 { Args: { "p_serial": string }; Returns: {
-              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"engraved_photo_at": string,"engraved_photo_path": string,"evidence_guidance": string,"holder_code": string,"holder_name": string,"is_capstone": boolean,"material": string,"performed_at": string,"serial": string,"stamped_at": string,"stamped_photo_at": string,"stamped_photo_path": string,"status": string,"vibe": string,"vibe_code": string,"vibe_color": string,"voided_at": string,"witness_count": number
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"engraved_photo_at": string,"engraved_photo_path": string,"evidence_guidance": string,"holder_code": string,"holder_name": string,"is_capstone": boolean,"material": string,"performed_at": string,"performed_on": string,"serial": string,"stamped_at": string,"stamped_on": string,"stamped_photo_at": string,"stamped_photo_path": string,"stamper_initials": string,"status": string,"vibe": string,"vibe_code": string,"vibe_color": string,"voided_at": string,"witness_count": number
             }[]
                            },
 "fn_pbs_washer_photo_rights":

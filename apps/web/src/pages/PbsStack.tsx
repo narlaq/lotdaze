@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { EmptyState, Title } from '../components/Street'
 import { WasherIcon, listNo } from '../components/Washer'
 import { useHolderStack, type StackWasher } from '../lib/api'
-import { errText, fmtDate } from '../lib/format'
+import { errText, fmtDateOnly } from '../lib/format'
 
 export function PbsStack() {
   const { code = '' } = useParams()
@@ -39,7 +39,7 @@ function WasherCard({ r, open, onToggle }: { r: StackWasher; open: boolean; onTo
           <span className="grow" style={{ minWidth: 0 }}>
             <span className="washer-kicker">{listNo(r.accomplishment_number)}{r.accomplishment_number ? ' · ' : ''}{r.vibe}{r.is_capstone ? ' · capstone' : ''}</span>
             <b className="washer-name">{r.accomplishment}</b>
-            <span className="small muted">Stamped {fmtDate(r.stamped_at)}</span>
+            <span className="small muted">Stamped {fmtDateOnly(r.stamped_on)}</span>
           </span>
         </button>
         <Link to={`/pbs/w/${r.serial}`} className="badge ok serial-chip" aria-label={`Washer ${r.serial}`}>{r.serial}</Link>
@@ -49,8 +49,9 @@ function WasherCard({ r, open, onToggle }: { r: StackWasher; open: boolean; onTo
           {r.accomplishment_description && <p>{r.accomplishment_description}</p>}
           {r.evidence_guidance && <p className="muted">Proof: {r.evidence_guidance}</p>}
           <p>
-            Done {fmtDate(r.performed_at)}{r.area ? ` · ${r.area}` : ''}<br />
-            Witnessed by {r.witness_count} {Number(r.witness_count) === 1 ? 'rider' : 'riders'} · stamped {fmtDate(r.stamped_at)}
+            Done {fmtDateOnly(r.performed_on)}{r.area ? ` · ${r.area}` : ''}<br />
+            Witnessed by {r.witness_count} {Number(r.witness_count) === 1 ? 'rider' : 'riders'} · stamped {fmtDateOnly(r.stamped_on)}
+            {r.stamper_initials ? ` by ${r.stamper_initials}` : ''}
           </p>
           <Link to={`/pbs/w/${r.serial}`} className="btn" style={{ minHeight: 40 }}>Washer page →</Link>
         </div>

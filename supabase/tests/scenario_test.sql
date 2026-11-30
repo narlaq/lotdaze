@@ -426,7 +426,7 @@ SELECT pg_temp.expect('one witness (default) = witnessed, proper pending',
     (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'witnessed');
 SELECT pg_temp.as_rider(:A);
 SELECT pg_temp.expect('stamper issues the proper',
-    fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'pbs-0001'), 'PBS-0001');
+    fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'pbs-0001', p_initials => 'aw'), 'PBS-0001');
 SELECT pg_temp.as_rider(:B);
 SELECT pg_temp.expect('stamped = proper (fully valid)',
     (SELECT stage FROM fn_pbs_my_awards() WHERE accomplishment_code = 'FIRST_LOT_DAY'), 'proper');
@@ -1448,6 +1448,37 @@ SELECT pg_temp.expect('a plain wording fix in the SQL Editor works and keeps the
 SET ROLE authenticated;
 SELECT pg_temp.expect('retiring one takes it off the public list',
     (SELECT count(*) FROM fn_pbs_catalog() WHERE code = 'N023'), 0::bigint);
+
+-- =============================================================================
+-- 29. STAMPING DATE + INITIALS (027)
+-- =============================================================================
+RESET ROLE;
+CREATE TEMP TABLE mi_today AS SELECT CAST ( now() AT TIME ZONE 'America/Detroit' AS date ) AS d;
+GRANT SELECT ON mi_today TO anon, authenticated;
+SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('a stamper''s initials carry over from their last stamp; the date defaults to today',
+    (SELECT stamper_initials || '/' || (stamped_on = (SELECT d FROM mi_today)) FROM fn_pbs_washer('PBS-0002')), 'AW/true');
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:F);
+SELECT FROM fn_pbs_log_award('N001', now() - interval '3 days', p_area => 'Portage, MI');
+CREATE TEMP TABLE sprout AS SELECT award_id FROM fn_pbs_my_awards() WHERE accomplishment_code = 'N001';
+SELECT pg_temp.as_rider(:B);
+SELECT fn_pbs_witness((SELECT award_id FROM sprout), 'Brought her myself');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('the stamping date can''t be in the future',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_stamped_on => (SELECT d + 1 FROM mi_today))$q$, 'future');
+SELECT pg_temp.expect_error('…or before the accomplishment',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_stamped_on => (SELECT d - 5 FROM mi_today))$q$, 'before the accomplishment');
+SELECT pg_temp.expect_error('initials are 2-3 letters',
+    $q$SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_initials => 'A1')$q$, '2-3 letters');
+SELECT fn_pbs_stamp((SELECT award_id FROM sprout), 'PBS-0003', p_stamped_on => (SELECT d - 1 FROM mi_today), p_initials => 'lr');
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('the washer keeps both dates (accomplishment and stamping) and the initials',
+    (SELECT ((SELECT d FROM mi_today) - performed_on) || ' days before / ' || ((SELECT d FROM mi_today) - stamped_on) || ' day before / ' || stamper_initials
+     FROM fn_pbs_washer('PBS-0003')), '3 days before / 1 day before / LR');
+SELECT pg_temp.expect('the stack lists washers by stamping date',
+    (SELECT string_agg(serial, ',') FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))), 'PBS-0003,PBS-0002');
+RESET ROLE; SET ROLE authenticated;
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)

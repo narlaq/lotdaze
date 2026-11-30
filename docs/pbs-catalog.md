@@ -103,6 +103,30 @@ ORDER BY
 From the app side, PBS admins also have `fn_pbs_upsert_vibe` and `fn_pbs_upsert_accomplishment` (with
 `p_number`, `p_color` and `p_capstone`), for an admin screen later.
 
+## Dates and initials on a washer (027)
+
+Each proper keeps both dates the washer stands for. They're often the same day, but not always:
+
+| | Where | Set by |
+|---|---|---|
+| Accomplishment date | `pbs.award.performed_at` (shown as "Done …") | whoever logs it |
+| Stamping date | `pbs.proper.stamped_on` (shown as "Stamped …") | the stamper; `fn_pbs_stamp(..., p_stamped_on)`, default today. It can't be in the future or before the accomplishment |
+| Stamper's initials | `pbs.proper.stamper_initials`, 2–3 letters | `fn_pbs_stamp(..., p_initials)`; after the first stamp, it defaults to the initials that stamper used last |
+
+The washer page shows both dates and "by <initials>". Propers stamped before 027 have no initials, and
+their stamping date reads as the day they were recorded (rows can't be edited; that's the append-only rule).
+
+```sql
+-- Stamp a witnessed award: serial PBS-0043, stamped yesterday, initials LR
+SELECT public.fn_pbs_stamp
+(
+    p_award => '<award id>'
+    , p_serial => 'PBS-0043'
+    , p_stamped_on => CAST ( '2026-11-29' AS DATE )
+    , p_initials => 'LR'
+);
+```
+
 ## Washer photos (Cloudflare R2)
 
 The washer has two sides: the **front** is laser engraved, and the **back** is stamped with a 6-digit

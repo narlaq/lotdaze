@@ -2,14 +2,15 @@
 // (fn_pbs_washer, 025/026). Says VALID or VOIDED, what it was earned for, by whom, when, and shows the
 // washer's photos: the front (laser engraved, photographed as it's made) and the back (stamped: date and
 // initials). Both optional. Stampers can add either; the holder can add the back. Photos are stored in
-// Cloudflare R2 through the Worker (worker/washers.ts). No stamper name (it would reveal staff).
+// Cloudflare R2 through the Worker (worker/washers.ts). Shows both dates (accomplishment and stamping,
+// 027) and the stamper's initials — the same initials that are stamped on the back.
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { PhotoViewer } from '../components/PhotoViewer'
 import { EmptyState } from '../components/Street'
 import { WasherIcon, listNo } from '../components/Washer'
 import { useRemoveWasherPhoto, useUploadWasherPhoto, useWasher, useWasherPhotoRights, washerPhotoSrc } from '../lib/api'
-import { errText, fmtDate } from '../lib/format'
+import { errText, fmtDate, fmtDateOnly } from '../lib/format'
 
 const MATERIAL: Record<string, string> = { steel: 'Steel washer', printed: '3D-printed washer', other: 'Washer' }
 
@@ -47,9 +48,9 @@ export function WasherPage() {
 
       <section className="card stack small" aria-label="Record">
         <div>Earned by <Link to={`/pbs/${w.holder_code}`} style={{ fontWeight: 800 }}>{w.holder_name}</Link> <span className="muted">({w.holder_code})</span></div>
-        <div>Done {fmtDate(w.performed_at)}{w.area ? ` · ${w.area}` : ''}</div>
+        <div>Done {w.performed_on ? fmtDateOnly(w.performed_on) : ''}{w.area ? ` · ${w.area}` : ''}</div>
         <div>Witnessed by {w.witness_count} {Number(w.witness_count) === 1 ? 'rider' : 'riders'}</div>
-        <div>Stamped {fmtDate(w.stamped_at)} · {MATERIAL[w.material ?? 'steel'] ?? 'Washer'}</div>
+        <div>Stamped {w.stamped_on ? fmtDateOnly(w.stamped_on) : ''}{w.stamper_initials ? ` by ${w.stamper_initials}` : ''} · {MATERIAL[w.material ?? 'steel'] ?? 'Washer'}</div>
         {w.evidence_guidance && <div className="muted">Proof for this one: {w.evidence_guidance}</div>}
         {voided && <div style={{ color: 'var(--stop)', fontWeight: 700 }}>This proper was challenged and voided. The washer no longer counts.</div>}
       </section>

@@ -122,7 +122,9 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   (7 vibes, 100 numbered, capstones; the DB is the source of truth — docs/pbs-catalog.md), numbers can't change
   and nothing in the list deletes (triggers), `fn_pbs_washer_photo_rights`. Washer photos in **Cloudflare R2**
   bucket `lotdaze-washers` via the Worker (`apps/web/worker/`, `wrangler.jsonc`): upload checks rights as the
-  rider, stores, records (deletes on refusal); `/washers/*` serves them. Scenario test: 308 checks.
+  rider, stores, records (deletes on refusal); `/washers/*` serves them. 027: `pbs.proper.stamped_on` (stamping
+  date; the accomplishment date is `award.performed_at`) and `stamper_initials` (2–3 letters, shown publicly;
+  default = the stamper's last). Scenario test: 314 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).

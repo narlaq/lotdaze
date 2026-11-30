@@ -65,8 +65,9 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…24_event_report.sql` | After-event report: text limits, ride outs skip "lot left clean", one nudge to hosts 3 hours after the end (pg_cron) |
 | `supabase/migrations/…25_pbs_washer_pages.sql` | Washer pages: permanent list numbers, vibe colors, washer photos (append-only), `fn_pbs_washer` |
 | `supabase/migrations/…26_pbs_catalog_and_washer_uploads.sql` | The real Proper BoltStack list (7 vibes, 100 numbered), capstones, permanent numbers / no deletes, washer photo rights (`docs/pbs-catalog.md`) |
+| `supabase/migrations/…27_pbs_stamp_dates.sql` | Each proper keeps the stamping date (besides the accomplishment date) and the stamper's 2–3 letter initials |
 | `apps/web/worker/` | Cloudflare Worker: washer photo upload/read in R2 (`/api/washer-photo`, `/washers/*`); everything else is the static app |
-| `supabase/tests/scenario_test.sql` | Rider walkthrough, 308 checks across everything above, incl. must-fail and tamper checks |
+| `supabase/tests/scenario_test.sql` | Rider walkthrough, 314 checks across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy `uat` to the UAT project (and `main` to prod, once it exists) after tests pass |
