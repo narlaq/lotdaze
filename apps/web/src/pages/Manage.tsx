@@ -8,6 +8,7 @@ import { RouteEditor } from '../components/Route'
 import { Title, TypeSticker } from '../components/Street'
 import { useEvent, useEventUpdates, useHostedEvent, usePostEventUpdate } from '../lib/api'
 import { errText, fmtDayTime, fromNow } from '../lib/format'
+import { hasPermission } from '../lib/permission'
 
 export const VIS: Record<string, [tag: string, name: string, badge: string]> = {
   invite_only: ['Private', 'Invite only', 'ok'], friends: ['Limited', 'Friends', ''],
@@ -58,8 +59,9 @@ export function Manage() {
     { ok: h.visibility !== 'invite_only' || Number(h.invite_count) > 0, text: h.visibility === 'invite_only' ? `${h.invite_count ?? 0} invited` : 'People can find it',
       hint: 'Invite-only: nobody sees it until you invite them.' },
     { ok: !!h.house_rules?.trim(), text: 'House rules set', hint: 'Everyone acknowledges them when they RSVP.' },
-    { ok: decorum?.permission_status === 'confirmed', text: 'Lot permission on file',
-      hint: 'Optional, but the owner’s OK keeps lots open for everyone.' }
+    { ok: hasPermission(decorum?.permission_status),
+      text: decorum?.permission_status === 'confirmed_verbal' ? 'Verbal OK on file (get it in writing if you can)' : 'Lot permission on file',
+      hint: 'Optional, but the owner’s OK keeps lots open for everyone. Pick a saved spot with permission on file (Me → My spots).' }
   ]
 
   const sendNote = () => post.mutate({ eventId: id, body: note.trim(), kind }, { onSuccess: () => setNote('') })

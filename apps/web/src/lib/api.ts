@@ -157,6 +157,7 @@ export type NewEvent = {
   visibility: 'public' | 'friends' | 'org' | 'invite_only'; hostOrgId?: string
   description?: string; houseRules?: string; revealAt?: string; requiresRsvp?: boolean; capacity?: number
   placeName?: string; address?: string; lat?: number; lng?: number; meetNotes?: string
+  spotId?: string            // a saved spot: its place, address and pin come from the spot
 }
 
 export function useCreateEvent() {
@@ -169,7 +170,8 @@ export function useCreateEvent() {
         p_description: v.description || undefined, p_house_rules: v.houseRules || undefined,
         p_location_reveal_at: v.revealAt || undefined, p_location_requires_rsvp: !!v.requiresRsvp,
         p_capacity: v.capacity || undefined, p_place_name: v.placeName || undefined, p_address: v.address || undefined,
-        p_latitude: v.lat, p_longitude: v.lng, p_meet_notes: v.meetNotes || undefined
+        p_latitude: v.lat, p_longitude: v.lng, p_meet_notes: v.meetNotes || undefined,
+        p_spot_id: v.spotId || undefined
       }))
       if (v.areaPlaceId) ok(await supabase.from('event').update({ area_place_id: v.areaPlaceId }).eq('event_id', e.event_id))
       return e
@@ -564,6 +566,129 @@ export function useOrgAction() {
       }
     },
     onSuccess: () => qc.invalidateQueries()
+  })
+}
+
+// =============================================================================
+// Saved spots + lot permission (022)
+// =============================================================================
+// A spot is managed by the rider who saved it, or (crew spots) by the crew's OWNER. Others can use
+// it when the owner shares it with them, or a crew owner picks them to host at a crew spot.
+// Everything is written through fn_* functions; nobody but the manager reads the permission records
+// (they hold the owner's contact details). vw_my_spots carries the status and the record behind it.
+export type MySpot = Views<'vw_my_spots'>
+export type SpotPermission = Tables<'spot_permission'>
+export type SpotAccess = Views<'vw_spot_access'>
+
+export const useMySpots = () =>
+  useQuery({ queryKey: ['spots'], queryFn: async () => ok(await supabase.from('vw_my_spots').select('*').order('name')) })
+
+/** One spot: the spot, its records (managers only — RLS returns none to anyone else), and who it's shared with. */
+export function useSpot(id: string) {
+  return useQuery({
+    queryKey: ['spots', id],
+    queryFn: async () => {
+      const spot = maybe(await supabase.from('vw_my_spots').select('*').eq('spot_id', id).maybeSingle())
+      if (!spot) return null
+      const records = ok(await supabase.from('spot_permission').select('*').eq('spot_id', id)
+        .order('revoked_at', { ascending: true, nullsFirst: true }).order('granted_on', { ascending: false }))
+      const access = ok(await supabase.from('vw_spot_access').select('*').eq('spot_id', id).order('created_at'))
+      return { spot, records, access }
+    }
+  })
+}
+
+export type SpotInput = {
+  spotId?: string; name: string; kind?: string; address?: string; lat?: number | null; lng?: number | null
+  notes?: string; ownerOrgId?: string
+}
+
+/** Add a spot (no spotId) or edit one I manage. ownerOrgId = a crew spot (crew owner only). */
+export function useSaveSpot() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: SpotInput) =>
+      ok(await supabase.rpc('fn_save_spot', {
+        p_name: v.name, p_spot_kind: v.kind || 'lot', p_address: v.address || undefined,
+        p_latitude: v.lat ?? undefined, p_longitude: v.lng ?? undefined, p_notes: v.notes || undefined,
+        p_spot: v.spotId, p_owner_org: v.ownerOrgId
+      })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['spots'] })
+  })
+}
+
+export type PermissionInput = {
+  type: string; grantedOn?: string; expiresOn?: string | null
+  grantedByName?: string; grantedByContact?: string; scopeNotes?: string; documentUrl?: string
+}
+
+type SpotAction =
+  | { action: 'archive' | 'unarchive'; spotId: string }
+  | { action: 'record'; spotId: string; p: PermissionInput }
+  | { action: 'edit_record'; permissionId: string; changes: Record<string, unknown> }
+  | { action: 'revoke'; permissionId: string; reason?: string }
+  | { action: 'share_rider'; spotId: string; handle: string; note?: string }
+  | { action: 'share_crew'; spotId: string; slug: string; note?: string }
+  | { action: 'host'; spotId: string; riderId: string; allowed: boolean }
+  | { action: 'remove_access'; accessId: string }
+
+/** Every change to a spot or its permission is a database function that checks who may do it. */
+export function useSpotAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: SpotAction) => {
+      switch (v.action) {
+        case 'archive':
+        case 'unarchive':
+          return ok(await supabase.rpc('fn_archive_spot', { p_spot: v.spotId, p_archived: v.action === 'archive' }))
+        case 'record':
+          return ok(await supabase.rpc('fn_record_spot_permission', {
+            p_spot: v.spotId, p_permission_type: v.p.type, p_granted_on: v.p.grantedOn || undefined,
+            p_expires_on: v.p.expiresOn || undefined, p_granted_by_name: v.p.grantedByName || undefined,
+            p_granted_by_contact: v.p.grantedByContact || undefined, p_scope_notes: v.p.scopeNotes || undefined,
+            p_document_url: v.p.documentUrl || undefined
+          }))
+        case 'edit_record':
+          return ok(await supabase.rpc('fn_update_spot_permission', { p_permission: v.permissionId, p_changes: v.changes as Json }))
+        case 'revoke':
+          return ok(await supabase.rpc('fn_revoke_spot_permission', { p_permission: v.permissionId, p_reason: v.reason || undefined }))
+        case 'share_rider': {
+          const h = v.handle.trim().replace(/^@/, '')
+          const r = ok(await supabase.rpc('fn_find_rider', { p_handle: h }))[0]
+          if (!r) throw new Error(`No rider called @${h}`)
+          return ok(await supabase.rpc('fn_share_spot', { p_spot: v.spotId, p_rider: r.rider_id, p_note: v.note || undefined }))
+        }
+        case 'share_crew': {
+          const slug = v.slug.trim().replace(/^.*\/c\//, '').toLowerCase()
+          const o = maybe(await supabase.from('vw_org_card').select('org_id').eq('slug', slug).maybeSingle())
+          if (!o?.org_id) throw new Error(`No crew at /c/${slug}`)
+          return ok(await supabase.rpc('fn_share_spot', { p_spot: v.spotId, p_org: o.org_id, p_note: v.note || undefined }))
+        }
+        case 'host':
+          return ok(await supabase.rpc('fn_set_spot_host', { p_spot: v.spotId, p_rider: v.riderId, p_allowed: v.allowed }))
+        case 'remove_access':
+          return ok(await supabase.rpc('fn_remove_spot_access', { p_access: v.accessId }))
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['spots'] })
+  })
+}
+
+// ---------- Notifications (spot shared with me, a permission running out) ----------
+export type Notice = Tables<'notification'>
+export const useNotifications = () =>
+  useQuery({
+    queryKey: ['notifications'],
+    queryFn: async () => ok(await supabase.from('notification').select('*').is('read_at', null)
+      .in('kind', ['spot_shared', 'spot_permission_expiring']).order('created_at', { ascending: false }).limit(20))
+  })
+
+export function useMarkNoticeRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      ok(await supabase.from('notification').update({ read_at: new Date().toISOString() }).eq('notification_id', id).select('notification_id')),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] })
   })
 }
 

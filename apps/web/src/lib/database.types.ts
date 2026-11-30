@@ -811,6 +811,12 @@ isOneToOne: true
 isOneToOne: false
       referencedRelation: "spot"
       referencedColumns: ["spot_id"]
+    },{
+      foreignKeyName: "event_location_spot_id_fkey"
+      columns: ["spot_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_spots"
+      referencedColumns: ["spot_id"]
     }
                   ]
                 },"event_report": {
@@ -1489,14 +1495,14 @@ isOneToOne: false
                   ]
                 },"place": {
                   Row: {
-                    "latitude": number,"longitude": number,"name": string,"place_id": number,"state": string
+                    "latitude": number,"longitude": number,"name": string,"place_id": number,"state": string,"time_zone": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "latitude": number,"longitude": number,"name": string,"place_id"?: never,"state": string
+                    "latitude": number,"longitude": number,"name": string,"place_id"?: never,"state": string,"time_zone"?: string | null
                   }
                   Update: {
-                    "latitude"?: number,"longitude"?: number,"name"?: string,"place_id"?: never,"state"?: string
+                    "latitude"?: number,"longitude"?: number,"name"?: string,"place_id"?: never,"state"?: string,"time_zone"?: string | null
                   }
                   Relationships: [
                     
@@ -1781,14 +1787,14 @@ isOneToOne: false
                   ]
                 },"spot": {
                   Row: {
-                    "address": string | null,"created_at": string,"latitude": number | null,"longitude": number | null,"name": string,"notes": string | null,"owner_org_id": string | null,"owner_rider_id": string | null,"spot_id": string,"spot_kind": string,"updated_at": string
+                    "address": string | null,"archived_at": string | null,"created_at": string,"latitude": number | null,"longitude": number | null,"name": string,"notes": string | null,"owner_org_id": string | null,"owner_rider_id": string | null,"spot_id": string,"spot_kind": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"created_at"?: string,"latitude"?: number | null,"longitude"?: number | null,"name": string,"notes"?: string | null,"owner_org_id"?: string | null,"owner_rider_id"?: string | null,"spot_id"?: string,"spot_kind"?: string,"updated_at"?: string
+                    "address"?: string | null,"archived_at"?: string | null,"created_at"?: string,"latitude"?: number | null,"longitude"?: number | null,"name": string,"notes"?: string | null,"owner_org_id"?: string | null,"owner_rider_id"?: string | null,"spot_id"?: string,"spot_kind"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "address"?: string | null,"created_at"?: string,"latitude"?: number | null,"longitude"?: number | null,"name"?: string,"notes"?: string | null,"owner_org_id"?: string | null,"owner_rider_id"?: string | null,"spot_id"?: string,"spot_kind"?: string,"updated_at"?: string
+                    "address"?: string | null,"archived_at"?: string | null,"created_at"?: string,"latitude"?: number | null,"longitude"?: number | null,"name"?: string,"notes"?: string | null,"owner_org_id"?: string | null,"owner_rider_id"?: string | null,"spot_id"?: string,"spot_kind"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1835,16 +1841,108 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     }
                   ]
-                },"spot_permission": {
+                },"spot_access": {
                   Row: {
-                    "created_at": string,"document_url": string | null,"expires_on": string | null,"granted_by_contact": string | null,"granted_by_name": string | null,"granted_on": string,"permission_type": string,"recorded_by": string,"revoked_at": string | null,"revoked_reason": string | null,"scope_notes": string | null,"spot_id": string,"spot_permission_id": string
+                    "access_kind": string,"created_at": string,"granted_by": string,"note": string | null,"org_id": string | null,"rider_id": string | null,"spot_access_id": string,"spot_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"document_url"?: string | null,"expires_on"?: string | null,"granted_by_contact"?: string | null,"granted_by_name"?: string | null,"granted_on": string,"permission_type": string,"recorded_by": string,"revoked_at"?: string | null,"revoked_reason"?: string | null,"scope_notes"?: string | null,"spot_id": string,"spot_permission_id"?: string
+                    "access_kind": string,"created_at"?: string,"granted_by": string,"note"?: string | null,"org_id"?: string | null,"rider_id"?: string | null,"spot_access_id"?: string,"spot_id": string
                   }
                   Update: {
-                    "created_at"?: string,"document_url"?: string | null,"expires_on"?: string | null,"granted_by_contact"?: string | null,"granted_by_name"?: string | null,"granted_on"?: string,"permission_type"?: string,"recorded_by"?: string,"revoked_at"?: string | null,"revoked_reason"?: string | null,"scope_notes"?: string | null,"spot_id"?: string,"spot_permission_id"?: string
+                    "access_kind"?: string,"created_at"?: string,"granted_by"?: string,"note"?: string | null,"org_id"?: string | null,"rider_id"?: string | null,"spot_access_id"?: string,"spot_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_access_granted_by_fkey"
+      columns: ["granted_by"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_granted_by_fkey"
+      columns: ["granted_by"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_granted_by_fkey"
+      columns: ["granted_by"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_granted_by_fkey"
+      columns: ["granted_by"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "org"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_access_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_access_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_spot_id_fkey"
+      columns: ["spot_id"]
+isOneToOne: false
+      referencedRelation: "spot"
+      referencedColumns: ["spot_id"]
+    },{
+      foreignKeyName: "spot_access_spot_id_fkey"
+      columns: ["spot_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_spots"
+      referencedColumns: ["spot_id"]
+    }
+                  ]
+                },"spot_permission": {
+                  Row: {
+                    "created_at": string,"document_url": string | null,"expires_on": string | null,"granted_by_contact": string | null,"granted_by_name": string | null,"granted_on": string,"permission_type": string,"recorded_by": string,"revoked_at": string | null,"revoked_reason": string | null,"scope_notes": string | null,"spot_id": string,"spot_permission_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"document_url"?: string | null,"expires_on"?: string | null,"granted_by_contact"?: string | null,"granted_by_name"?: string | null,"granted_on": string,"permission_type": string,"recorded_by": string,"revoked_at"?: string | null,"revoked_reason"?: string | null,"scope_notes"?: string | null,"spot_id": string,"spot_permission_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"document_url"?: string | null,"expires_on"?: string | null,"granted_by_contact"?: string | null,"granted_by_name"?: string | null,"granted_on"?: string,"permission_type"?: string,"recorded_by"?: string,"revoked_at"?: string | null,"revoked_reason"?: string | null,"scope_notes"?: string | null,"spot_id"?: string,"spot_permission_id"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1877,6 +1975,36 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "spot"
       referencedColumns: ["spot_id"]
+    },{
+      foreignKeyName: "spot_permission_spot_id_fkey"
+      columns: ["spot_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_spots"
+      referencedColumns: ["spot_id"]
+    },{
+      foreignKeyName: "spot_permission_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_permission_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_permission_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_permission_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
     }
                   ]
                 }
@@ -2200,6 +2328,56 @@ isOneToOne: false
       referencedColumns: ["org_id"]
     }
                   ]
+                },"vw_my_spots": {
+                  Row: {
+                    "address": string | null,"archived_at": string | null,"expires_on": string | null,"granted_on": string | null,"i_can_host": boolean | null,"i_manage": boolean | null,"latitude": number | null,"longitude": number | null,"name": string,"notes": string | null,"owner_handle": string | null,"owner_org_id": string | null,"owner_org_name": string | null,"owner_org_slug": string | null,"owner_rider_id": string | null,"permission_status": string | null,"permission_type": string | null,"scope_notes": string | null,"shared_with_my_crews": (string)[] | null,"spot_id": string,"spot_kind": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_owner_org_id_fkey"
+      columns: ["owner_org_id"]
+isOneToOne: false
+      referencedRelation: "org"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_owner_org_id_fkey"
+      columns: ["owner_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_owner_org_id_fkey"
+      columns: ["owner_org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_owner_rider_id_fkey"
+      columns: ["owner_rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_owner_rider_id_fkey"
+      columns: ["owner_rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_owner_rider_id_fkey"
+      columns: ["owner_rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_owner_rider_id_fkey"
+      columns: ["owner_rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    }
+                  ]
                 },"vw_org_card": {
                   Row: {
                     "avatar_url": string | null,"bio": string | null,"created_at": string,"home_area": string | null,"i_am_admin": boolean | null,"instagram": string | null,"is_listed": boolean,"join_policy": Database["public"]['Enums']["join_policy"],"member_count": number | null,"my_role": Database["public"]['Enums']["org_role"] | null,"my_status": Database["public"]['Enums']["member_status"] | null,"name": string,"org_id": string,"org_type": string,"parent_org_id": string | null,"roster_public": boolean,"slug": string
@@ -2290,6 +2468,68 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"vw_spot_access": {
+                  Row: {
+                    "access_kind": string,"created_at": string,"note": string | null,"org_id": string | null,"org_name": string | null,"org_slug": string | null,"rider_handle": string | null,"rider_id": string | null,"spot_access_id": string,"spot_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_access_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "org"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_access_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_orgs"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_access_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "vw_org_card"
+      referencedColumns: ["org_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "spot_access_spot_id_fkey"
+      columns: ["spot_id"]
+isOneToOne: false
+      referencedRelation: "spot"
+      referencedColumns: ["spot_id"]
+    },{
+      foreignKeyName: "spot_access_spot_id_fkey"
+      columns: ["spot_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_spots"
+      referencedColumns: ["spot_id"]
+    }
+                  ]
                 },"vw_stats_events": {
                   Row: {
                     "area": string | null,"attendance_estimate": number | null,"checkins": number | null,"coordinated": boolean | null,"event_id": string,"event_type_code": string,"incident_count": number,"is_moving": boolean,"lot_left_clean": boolean | null,"month": string | null,"permission_status": string | null,"police_contact": string
@@ -2369,6 +2609,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"fn_archive_spot":
+{ Args: { "p_archived"?: boolean,"p_spot": string }; Returns: undefined
+                           },
 "fn_block_rider":
 { Args: { "p_other": string }; Returns: undefined
                            },
@@ -2472,6 +2715,12 @@ isOneToOne: false
       } },
 "fn_delete_message":
 { Args: { "p_message": string }; Returns: undefined
+                           },
+"fn_delete_spot":
+{ Args: { "p_reason": string,"p_spot": string }; Returns: undefined
+                           },
+"fn_delete_spot_permission":
+{ Args: { "p_permission": string,"p_reason": string }; Returns: undefined
                            },
 "fn_event_view_as":
 { Args: { "p_at"?: string,"p_audience": string,"p_event": string }; Returns: Json
@@ -2695,6 +2944,30 @@ isOneToOne: false
               "area": string,"checked_in_on_app": number,"events": number,"fixed_spot_events": number,"headcount": number,"incident_free_events": number,"incidents": number,"left_clean_pct": number,"month": string,"officials_coordinated_pct": number,"permission_confirmed_pct": number,"police_contacts": Json,"ride_outs": number
             }[]
                            },
+"fn_record_spot_permission":
+{ Args: { "p_document_url"?: string,"p_expires_on"?: string,"p_granted_by_contact"?: string,"p_granted_by_name"?: string,"p_granted_on"?: string,"p_permission_type": string,"p_scope_notes"?: string,"p_spot": string }; Returns: {
+              "created_at": string,
+"document_url": string | null,
+"expires_on": string | null,
+"granted_by_contact": string | null,
+"granted_by_name": string | null,
+"granted_on": string,
+"permission_type": string,
+"recorded_by": string,
+"revoked_at": string | null,
+"revoked_reason": string | null,
+"scope_notes": string | null,
+"spot_id": string,
+"spot_permission_id": string,
+"updated_at": string,
+"updated_by": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "spot_permission"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "fn_redeem_rider_code":
 { Args: { "p_code": string }; Returns: {
               "blocked_by": string | null,
@@ -2719,6 +2992,9 @@ isOneToOne: false
                            },
 "fn_remove_member":
 { Args: { "p_ban"?: boolean,"p_org": string,"p_rider": string }; Returns: undefined
+                           },
+"fn_remove_spot_access":
+{ Args: { "p_access": string }; Returns: undefined
                            },
 "fn_report":
 { Args: { "p_details"?: string,"p_reason": string,"p_target_id": string,"p_target_kind": string }; Returns: {
@@ -2837,6 +3113,9 @@ isOneToOne: false
 "fn_revoke_event_invite":
 { Args: { "p_invite": string }; Returns: undefined
                            },
+"fn_revoke_spot_permission":
+{ Args: { "p_permission": string,"p_reason"?: string }; Returns: undefined
+                           },
 "fn_rider_propers":
 { Args: { "p_rider": string }; Returns: {
               "accomplishment": string,"accomplishment_code": string,"holder_code": string,"kind": string,"season_label": string,"serial": string,"stamped_at": string,"vibe": string
@@ -2847,6 +3126,27 @@ isOneToOne: false
               "avatar_url": string,"display_name": string,"event_id": string,"event_title": string,"handle": string,"last_rode": string,"rider_id": string
             }[]
                            },
+"fn_save_spot":
+{ Args: { "p_address"?: string,"p_latitude"?: number,"p_longitude"?: number,"p_name": string,"p_notes"?: string,"p_owner_org"?: string,"p_spot"?: string,"p_spot_kind"?: string }; Returns: {
+              "address": string | null,
+"archived_at": string | null,
+"created_at": string,
+"latitude": number | null,
+"longitude": number | null,
+"name": string,
+"notes": string | null,
+"owner_org_id": string | null,
+"owner_rider_id": string | null,
+"spot_id": string,
+"spot_kind": string,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "spot"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "fn_search_places":
 { Args: { "p_limit"?: number,"p_query": string,"p_state"?: string }; Returns: {
               "label": string,"name": string,"place_id": number,"state": string
@@ -2922,6 +3222,26 @@ isOneToOne: false
 "fn_set_org_stats_sharing":
 { Args: { "p_org": string,"p_share": boolean }; Returns: undefined
                            },
+"fn_set_spot_host":
+{ Args: { "p_allowed"?: boolean,"p_rider": string,"p_spot": string }; Returns: undefined
+                           },
+"fn_share_spot":
+{ Args: { "p_note"?: string,"p_org"?: string,"p_rider"?: string,"p_spot": string }; Returns: {
+              "access_kind": string,
+"created_at": string,
+"granted_by": string,
+"note": string | null,
+"org_id": string | null,
+"rider_id": string | null,
+"spot_access_id": string,
+"spot_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "spot_access"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "fn_show_crew_on_profile":
 { Args: { "p_org": string,"p_show": boolean }; Returns: undefined
                            },
@@ -3001,6 +3321,30 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "event"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"fn_update_spot_permission":
+{ Args: { "p_changes": Json,"p_permission": string }; Returns: {
+              "created_at": string,
+"document_url": string | null,
+"expires_on": string | null,
+"granted_by_contact": string | null,
+"granted_by_name": string | null,
+"granted_on": string,
+"permission_type": string,
+"recorded_by": string,
+"revoked_at": string | null,
+"revoked_reason": string | null,
+"scope_notes": string | null,
+"spot_id": string,
+"spot_permission_id": string,
+"updated_at": string,
+"updated_by": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "spot_permission"
         isOneToOne: true
         isSetofReturn: false
       } },
