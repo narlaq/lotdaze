@@ -24,3 +24,10 @@ describe('snippet', () => {
     expect(s.endsWith('…')).toBe(true)
   })
 })
+
+import { fmtDateOnly } from './format'
+describe('fmtDateOnly', () => {
+  it('shows the calendar date as stored, whatever the time zone', () => {
+    expect(fmtDateOnly('2026-08-22')).toMatch(/22/)
+  })
+})

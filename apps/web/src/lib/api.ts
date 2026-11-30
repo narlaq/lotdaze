@@ -2,7 +2,7 @@
 // RLS; writes are the fn_* workflow functions from supabase/migrations. If you know the SQL, you can
 // read this file top to bottom and see exactly what the app asks Postgres for.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase, type EventCard, type RsvpResponse, type Tables, type Views } from './supabase'
+import { supabase, supabaseAnonKey, type EventCard, type RsvpResponse, type Tables, type Views } from './supabase'
 import type { Json } from './database.types'
 import { prepareImage } from './images'
 
@@ -773,10 +773,55 @@ export const useWasher = (serial: string) =>
     queryFn: async () => ok(await supabase.rpc('fn_pbs_washer', { p_serial: serial }))[0] ?? null
   })
 
-/** Public URL for a washer photo. Photos go in the public `washers` bucket (not set up yet: no
- *  storage plan decided), at <SERIAL>/<engraved|stamped>-<id>.<ext>. */
-export const washerPhotoSrc = (path?: string | null) =>
-  path ? supabase.storage.from('washers').getPublicUrl(path).data.publicUrl : null
+/** Washer photos live in Cloudflare R2 and are served by the LotDaze Worker at /washers/<path>
+ *  (apps/web/worker/washers.ts). Paths look like <SERIAL>/<engraved|stamped>-<id>.<ext>. */
+export const washerPhotoSrc = (path?: string | null) => (path ? `/washers/${path}` : null)
+
+/** Which washer photos I may add or replace (none when signed out). */
+export const useWasherPhotoRights = (serial: string) =>
+  useQuery({
+    queryKey: ['pbs-washer-rights', serial.toUpperCase()],
+    queryFn: async () => {
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) return null
+      return ok(await supabase.rpc('fn_pbs_washer_photo_rights', { p_serial: serial }))[0] ?? null
+    }
+  })
+
+/** Upload a washer photo: resized and stripped of location on the phone, then sent to the Worker,
+ *  which checks with the database, stores it in R2 and records it. */
+export function useUploadWasherPhoto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { serial: string; kind: 'engraved' | 'stamped'; file: File }) => {
+      const img = await prepareImage(v.file, 1600)
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) throw new Error('Sign in first')
+      const form = new FormData()
+      form.append('serial', v.serial)
+      form.append('kind', v.kind)
+      form.append('file', new File([img.blob], `photo.${img.ext}`, { type: img.contentType }))
+      const res = await fetch('/api/washer-photo', {
+        method: 'POST', body: form,
+        headers: { authorization: `Bearer ${data.session.access_token}`, apikey: supabaseAnonKey }
+      })
+      const body = (await res.json().catch(() => ({}))) as { path?: string; error?: string }
+      if (!res.ok) throw new Error(body.error ?? 'Upload failed')
+      return body.path!
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pbs-washer'] }); qc.invalidateQueries({ queryKey: ['pbs-stack'] }) }
+  })
+}
+
+/** Take a washer photo down (the file and its history stay on record). */
+export function useRemoveWasherPhoto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { serial: string; kind: 'engraved' | 'stamped' }) =>
+      ok(await supabase.rpc('fn_pbs_set_washer_photo', { p_serial: v.serial, p_kind: v.kind })),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pbs-washer'] }); qc.invalidateQueries({ queryKey: ['pbs-stack'] }) }
+  })
+}
 
 // =============================================================================
 // Garage + Proper BoltStack

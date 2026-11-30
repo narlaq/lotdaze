@@ -10,6 +10,10 @@ if (!url || !anonKey) {
   throw new Error('Missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY — copy apps/web/.env.example to .env.local')
 }
 
+/** The public (anon) key. Not secret: it ships in the app. Sent with washer photo uploads so the
+ *  Worker can call the database as the signed-in rider (worker/washers.ts). */
+export const supabaseAnonKey = anonKey
+
 export const supabase = createClient<Database>(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 })

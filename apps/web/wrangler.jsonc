@@ -1,17 +1,31 @@
-// Cloudflare Workers config for hosting the web app (static files only, no server code).
-// Workers Builds runs `npm run build` (makes ./dist), then `npx wrangler deploy` uploads ./dist.
+// Cloudflare Workers config for hosting the web app.
+// Workers Builds runs `npm run build` (makes ./dist), then `npx wrangler deploy` uploads ./dist and
+// the small Worker script in ./worker.
 {
   "name": "lotdaze",
   "compatibility_date": "2026-11-28",
+  // Runs only for the paths in assets.run_worker_first (washer photos). Everything else is static.
+  "main": "./worker/index.ts",
   "assets": {
     // The build output folder.
     "directory": "./dist",
     // Single-page app: any address that isn't a real file gets index.html, and the app's
     // router shows the right screen (so /e/<id> links and refreshes work).
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/washers/*"]
   },
-  // Branch / PR builds deploy a Preview (`wrangler preview`), which needs this block to exist.
-  // Empty is fine: this Worker is static files only, so there are no bindings or runtime vars to set.
-  // (The Supabase URL and key are baked in at build time from the Workers Builds variables.)
-  "previews": {}
+  // Washer photos (Proper BoltStack). The bucket must exist before this deploys:
+  // Cloudflare dashboard → R2 → Create bucket → name it lotdaze-washers. See docs/pbs-catalog.md.
+  "r2_buckets": [{ "binding": "WASHERS", "bucket_name": "lotdaze-washers" }],
+  // Not secret: the same project address the app already ships in its JavaScript. The Worker
+  // calls the database with the rider's own sign-in, never with a service key.
+  // (This is the UAT project. When production gets its own Worker, it gets its own address.)
+  "vars": { "SUPABASE_URL": "https://patqhjoxxicpmohrepfu.supabase.co" },
+  // Branch / PR builds deploy a Preview (`wrangler preview`). Previews don't inherit the settings
+  // above, so they're repeated here. Previews talk to the same database, so they share the bucket.
+  "previews": {
+    "r2_buckets": [{ "binding": "WASHERS", "bucket_name": "lotdaze-washers" }],
+    "vars": { "SUPABASE_URL": "https://patqhjoxxicpmohrepfu.supabase.co" }
+  }
 }
