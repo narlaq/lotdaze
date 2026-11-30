@@ -1,9 +1,53 @@
 # Proper BoltStack — public pages and access without a LotDaze account
 
-**Status:** plan, waiting on Lucas's answers (questions at the bottom). Written 2026-11-30.
+**Status:** plan written 2026-11-30, questions at the bottom. Built so far (025, 2026-11-30): the new
+stack cards and the washer page — see "Built" below. Washer photos are designed and the database is
+ready, but nothing uploads until storage is decided.
 
 Goal: anyone who earned washers can see their stack, and anyone can check that a washer is real, whether
 or not they use LotDaze. LotDaze stays one way in, not the only way.
+
+## Built (025, 2026-11-30)
+
+**Stack cards** (`/pbs/<code>`, `pages/PbsStack.tsx`): each washer shows a washer drawn in its vibe's
+color, a colored edge, the list number and vibe ("#23 · STUNTS"), the accomplishment, and the stamped
+date **with the year**. The serial links to the washer page. Tap a card to open the details: the full
+accomplishment text, what counts as proof, when and where it was done, how many witnessed it.
+
+**Washer page** (`/pbs/w/<serial>`, `pages/WasherPage.tsx`, `fn_pbs_washer`): VALID PROPER or
+VOIDED (with the date) in big letters, the serial in stencil, the washer in its vibe color, list number,
+accomplishment, who earned it (links to their stack), when, where, witnesses, stamped date, material,
+and two photo slots: **Engraved** and **Stamped**. Works signed out. No stamper name.
+
+**Catalog fields:** `pbs.accomplishment.number` (the permanent list number; set once, can't be
+changed or reused) and `pbs.vibe.color` (#rrggbb). Set through `fn_pbs_upsert_accomplishment(...,
+p_number)` and `fn_pbs_upsert_vibe(..., p_color)`. **Until the real list is imported, nothing has a
+number or color**, so the cards show only the vibe name and a gray washer.
+
+## Washer photos
+
+Two optional photos per washer:
+
+| Photo | What | Who can set it (025) |
+|---|---|---|
+| Engraved | the clean washer as engraved, before it's bought | stampers and PBS admins |
+| Stamped | the washer after it's stamped; can be replaced later | stampers and PBS admins, or the holder (through their linked LotDaze account) |
+
+- `pbs.washer_photo` keeps every change (append-only, in the ledger). The newest row of each kind is the
+  one shown; a row with no path removes the photo. Voided washers take no new photos.
+- `fn_pbs_set_washer_photo(serial, kind, path)` checks who's asking and that the path is
+  `<SERIAL>/<kind>-<id>.<jpg|png|webp>`.
+- Files would live in a **public** bucket `washers` (washer pages are public anyway). Photos are resized
+  and stripped of location data on the phone before upload, like garage photos.
+- **Not built:** the bucket and the upload buttons, until storage is decided.
+
+**Storage sizing.** At 1200 px WebP a washer photo is about 150–250 KB, so 1 GB holds roughly 4,000–6,000
+photos (2,000–3,000 washers with both photos).
+
+| Option | Cost | Notes |
+|---|---|---|
+| Supabase Storage (what avatars and garage photos use) | Free plan: 1 GB total across all buckets; Pro is $25/mo for 100 GB | nothing new to set up; shares the 1 GB with the rest of LotDaze |
+| Cloudflare R2 | 10 GB free per month, no download fees | separate service; needs a small upload step on the Cloudflare side; LotDaze already deploys there |
 
 ## What exists today
 
@@ -111,3 +155,17 @@ Answer inline (after each `>`), then I'll build.
 7. **Names on public pages:** the stack's display name is public. Keep it free choice, or guide staff to
    write a riding nickname rather than a real name on staff-made stacks?
    >
+
+**Washer photos and numbers (added with 025):**
+
+8. **Storage for washer photos:** Supabase Storage (same as avatars), Cloudflare R2, or wait?
+   >
+9. **Stamped photo:** can the holder add/replace it themselves (built that way), or staff only?
+   >
+10. **Replaced photos:** keep the old files (full history) or delete the file and keep only the record?
+   >
+11. **Import the real list now?** Load `data/accomplishments.json` from the Proper BoltStack site into the
+    database: 7 vibes with their colors, 100 accomplishments with their permanent numbers, the title as the
+    name, the proof text as "what counts as proof". The site's list would then be read from the database.
+   >
+

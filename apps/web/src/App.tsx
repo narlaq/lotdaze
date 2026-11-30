@@ -29,6 +29,7 @@ import { BoltStack } from './pages/BoltStack'
 import { CrewEdit } from './pages/CrewEdit'
 import { CrewPage } from './pages/CrewPage'
 import { PbsStack } from './pages/PbsStack'
+import { WasherPage } from './pages/WasherPage'
 import { MySpots } from './pages/MySpots'
 import { SpotPage } from './pages/SpotPage'
 
@@ -71,6 +72,7 @@ function Shell() {
         <Route path="/me/spots" element={<MySpots />} />
         <Route path="/spots/:id" element={<SpotPage />} />
         <Route path="/pbs/:code" element={<PbsStack />} />
+        <Route path="/pbs/w/:serial" element={<WasherPage />} />
         <Route path="/me" element={<Me />} />
         <Route path="/about" element={<About />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -88,6 +90,7 @@ function Gate() {
     <Routes>
       <Route path="/about" element={<div className="app"><About /></div>} />
       <Route path="/pbs/:code" element={<div className="app"><PbsStack /></div>} />
+      <Route path="/pbs/w/:serial" element={<div className="app"><WasherPage /></div>} />
       <Route path="*" element={<SignIn />} />
     </Routes>
   )
@@ -106,6 +109,7 @@ function Gate() {
     <Routes>
       <Route path="/about" element={<div className="app"><About /></div>} />
       <Route path="/pbs/:code" element={<div className="app"><PbsStack /></div>} />
+      <Route path="/pbs/w/:serial" element={<div className="app"><WasherPage /></div>} />
       <Route path="*" element={<Welcome />} />
     </Routes>
   )

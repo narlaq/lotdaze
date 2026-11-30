@@ -2861,7 +2861,7 @@ isOneToOne: false
                            },
 "fn_pbs_holder_stack":
 { Args: { "p_holder_code": string }; Returns: {
-              "accomplishment": string,"accomplishment_code": string,"holder_name": string,"serial": string,"stamped_at": string,"vibe": string
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"evidence_guidance": string,"holder_name": string,"performed_at": string,"photo_path": string,"serial": string,"stamped_at": string,"vibe": string,"vibe_code": string,"vibe_color": string,"witness_count": number
             }[]
                            },
 "fn_pbs_ledger_head":
@@ -2889,6 +2889,9 @@ isOneToOne: false
 "fn_pbs_rule_challenge":
 { Args: { "p_challenge": string,"p_ruling": string,"p_uphold": boolean }; Returns: undefined
                            },
+"fn_pbs_set_washer_photo":
+{ Args: { "p_kind": string,"p_path"?: string,"p_serial": string }; Returns: undefined
+                           },
 "fn_pbs_staff_create_holder":
 { Args: { "p_display_name": string }; Returns: {
               "claim_code": string,"holder_id": string,"public_code": string
@@ -2901,10 +2904,10 @@ isOneToOne: false
 { Args: { "p_award": string,"p_material"?: string,"p_serial": string }; Returns: string
                            },
 "fn_pbs_upsert_accomplishment":
-{ Args: { "p_available_from"?: string,"p_available_until"?: string,"p_code": string,"p_description"?: string,"p_evidence_guidance"?: string,"p_kind"?: string,"p_min_witnesses"?: number,"p_name": string,"p_season_label"?: string,"p_sort"?: number,"p_status"?: string,"p_vibe_code": string }; Returns: undefined
+{ Args: { "p_available_from"?: string,"p_available_until"?: string,"p_code": string,"p_description"?: string,"p_evidence_guidance"?: string,"p_kind"?: string,"p_min_witnesses"?: number,"p_name": string,"p_number"?: number,"p_season_label"?: string,"p_sort"?: number,"p_status"?: string,"p_vibe_code": string }; Returns: undefined
                            },
 "fn_pbs_upsert_vibe":
-{ Args: { "p_code": string,"p_description"?: string,"p_name": string,"p_sort"?: number }; Returns: undefined
+{ Args: { "p_code": string,"p_color"?: string,"p_description"?: string,"p_name": string,"p_sort"?: number }; Returns: undefined
                            },
 "fn_pbs_verify_ledger":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -2914,6 +2917,11 @@ isOneToOne: false
 "fn_pbs_verify_washer":
 { Args: { "p_serial": string }; Returns: {
               "accomplishment": string,"accomplishment_code": string,"area": string,"holder_code": string,"holder_name": string,"performed_at": string,"serial": string,"stamped_at": string,"status": string,"vibe": string,"voided_at": string,"witness_count": number
+            }[]
+                           },
+"fn_pbs_washer":
+{ Args: { "p_serial": string }; Returns: {
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"engraved_photo_at": string,"engraved_photo_path": string,"evidence_guidance": string,"holder_code": string,"holder_name": string,"material": string,"performed_at": string,"serial": string,"stamped_at": string,"stamped_photo_at": string,"stamped_photo_path": string,"status": string,"vibe": string,"vibe_code": string,"vibe_color": string,"voided_at": string,"witness_count": number
             }[]
                            },
 "fn_pbs_witness":
