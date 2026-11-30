@@ -2,7 +2,7 @@
 
 **Status:** plan written 2026-11-30, questions at the bottom. Built so far (025, 2026-11-30): the new
 stack cards and the washer page — see "Built" below. Washer photos are designed and the database is
-ready, but nothing uploads until storage is decided.
+ready; uploads go to Cloudflare R2 (026).
 
 Goal: anyone who earned washers can see their stack, and anyone can check that a washer is real, whether
 or not they use LotDaze. LotDaze stays one way in, not the only way.
@@ -156,16 +156,11 @@ Answer inline (after each `>`), then I'll build.
    write a riding nickname rather than a real name on staff-made stacks?
    >
 
-**Washer photos and numbers (added with 025):**
+**Washer photos and numbers (added with 025), answered 2026-11-30:**
 
-8. **Storage for washer photos:** Supabase Storage (same as avatars), Cloudflare R2, or wait?
-   >
-9. **Stamped photo:** can the holder add/replace it themselves (built that way), or staff only?
-   >
-10. **Replaced photos:** keep the old files (full history) or delete the file and keep only the record?
-   >
-11. **Import the real list now?** Load `data/accomplishments.json` from the Proper BoltStack site into the
-    database: 7 vibes with their colors, 100 accomplishments with their permanent numbers, the title as the
-    name, the proof text as "what counts as proof". The site's list would then be read from the database.
-   >
-
+8. **Storage for washer photos:** Cloudflare R2 (10 GB free). Built in 026; see docs/pbs-catalog.md.
+9. **Stamped photo:** the holder can add it. It's the back of the washer (stamped with a 6-digit date
+   and 2–3 letter initials); the front is laser engraved.
+10. **Replaced photos:** keep them. The original is the engraved photo Lucas takes while making the washer.
+11. **Import the real list:** done in 026. The database is the source of truth; docs/pbs-catalog.md shows
+    how to change it.
