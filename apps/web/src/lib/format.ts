@@ -16,7 +16,12 @@ export function initials(handle?: string | null) {
 
 /** Turn a database error into something a rider can read. */
 export function errText(e: unknown) {
-  if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
+  if (e && typeof e === 'object' && 'message' in e) {
+    const m = String((e as { message: unknown }).message)
+    // The browser's words when a request never reached the server (Chrome / Safari / Firefox).
+    if (/^(TypeError: )?(Failed to fetch|Load failed|NetworkError)/i.test(m)) return 'Couldn’t reach LotDaze. Check your signal and try again.'
+    return m
+  }
   return 'Something went wrong'
 }
 

@@ -62,7 +62,7 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | `supabase/migrations/…22_lot_permissions.sql` | Saved spots + lot permission through functions, sharing, crew hosts, Verbal OK, reminders, town time zones (`docs/permissions.md`) |
 | `apps/web/` | The web app (PWA) — see `apps/web/README.md` |
 | `docs/concept.md` | What LotDaze is for, the four pillars, PBS lifecycle, where tunable rules live |
-| `supabase/tests/scenario_test.sql` | Rider walkthrough, 270 checks across everything above, incl. must-fail and tamper checks |
+| `supabase/tests/scenario_test.sql` | Rider walkthrough, 273 checks across everything above, incl. must-fail and tamper checks |
 | `supabase/tests/ci_bootstrap.sql` | Stand-ins for Supabase roles + `auth.uid()` so tests run on plain Postgres |
 | `supabase/config.toml` | Supabase CLI project config (from `supabase init`) |
 | `.github/workflows/database.yml` | Test every change; deploy `uat` to the UAT project (and `main` to prod, once it exists) after tests pass |
