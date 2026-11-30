@@ -764,6 +764,19 @@ export function usePbsAction() {
 /** Public stack by holder code — works signed out too (anon may call fn_pbs_holder_stack). */
 export const useHolderStack = (code: string) =>
   useQuery({ queryKey: ['pbs-stack', code], queryFn: async () => ok(await supabase.rpc('fn_pbs_holder_stack', { p_holder_code: code })) })
+export type StackWasher = NonNullable<ReturnType<typeof useHolderStack>['data']>[number]
+
+/** One washer by serial — valid or voided, signed out too (025). */
+export const useWasher = (serial: string) =>
+  useQuery({
+    queryKey: ['pbs-washer', serial.toUpperCase()],
+    queryFn: async () => ok(await supabase.rpc('fn_pbs_washer', { p_serial: serial }))[0] ?? null
+  })
+
+/** Public URL for a washer photo. Photos go in the public `washers` bucket (not set up yet: no
+ *  storage plan decided), at <SERIAL>/<engraved|stamped>-<id>.<ext>. */
+export const washerPhotoSrc = (path?: string | null) =>
+  path ? supabase.storage.from('washers').getPublicUrl(path).data.publicUrl : null
 
 // =============================================================================
 // Garage + Proper BoltStack

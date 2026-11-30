@@ -1,9 +1,12 @@
 // Dates and times in the rider's local time zone.
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dayTime = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export const fmtDay = (iso: string) => day.format(new Date(iso))
+/** "May 2, 2026" — for records that span years (Proper BoltStack). */
+export const fmtDate = (iso: string) => date.format(new Date(iso))
 export const fmtTime = (iso: string) => time.format(new Date(iso))
 export const fmtDayTime = (iso: string) => dayTime.format(new Date(iso))
 export const dayKey = (iso: string) => new Date(iso).toDateString()

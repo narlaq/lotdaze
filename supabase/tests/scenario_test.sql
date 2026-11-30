@@ -1345,6 +1345,64 @@ SELECT pg_temp.expect('riders who aren''t hosts can''t read the report',
     (SELECT count(*) FROM event_report WHERE event_id = (SELECT event_id FROM event WHERE title = 'Done Ride Out')), 0::bigint);
 
 -- =============================================================================
+-- 27. WASHER PAGES (025): list numbers, vibe colors, washer photos
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_stamp((SELECT award_id FROM awards WHERE accomplishment_code = 'TWELVE_OCLOCK'), 'PBS-0002');
+SELECT fn_pbs_upsert_vibe('FIRSTS', 'Firsts', p_color => '#E8742C');
+SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_min_witnesses => 2::smallint,
+    p_evidence_guidance => 'Video preferred', p_number => 7::smallint);
+SELECT pg_temp.expect_error('list numbers are permanent',
+    $q$SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_number => 8::smallint)$q$,
+    'permanent');
+SELECT fn_pbs_upsert_accomplishment('TWELVE_OCLOCK', 'FIRSTS', '12 o''clock wheelie', p_min_witnesses => 2::smallint,
+    p_evidence_guidance => 'Video preferred');
+
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('the stack page gets the list number and vibe color (re-saving keeps the number)',
+    (SELECT accomplishment_number || '/' || vibe_color || '/' || COALESCE ( photo_path, 'no photo' )
+     FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))), '7/#e8742c/no photo');
+SELECT pg_temp.expect('anyone can open a washer page',
+    (SELECT status || '/' || accomplishment_number || '/' || holder_name || '/' || witness_count FROM fn_pbs_washer('pbs-0002')),
+    'valid/7/Bree/2');
+SELECT pg_temp.expect('a voided washer''s page says so',
+    (SELECT status FROM fn_pbs_washer('PBS-0001')), 'voided');
+SELECT pg_temp.expect_error('signed out, no photo changes',
+    $q$SELECT fn_pbs_set_washer_photo('PBS-0002', 'stamped', 'PBS-0002/stamped-abc123.webp')$q$, 'permission denied');
+RESET ROLE; SET ROLE authenticated;
+
+-- Bree's stack moved to her new phone's account (rider F) in section 13.
+SELECT pg_temp.as_rider(:F);
+SELECT fn_pbs_set_washer_photo('PBS-0002', 'stamped', 'PBS-0002/stamped-abc123.webp');
+SELECT pg_temp.expect_error('the holder can''t set the engraved photo',
+    $q$SELECT fn_pbs_set_washer_photo('PBS-0002', 'engraved', 'PBS-0002/engraved-abc123.jpg')$q$, 'Only stampers');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('the old account can''t set the stamped photo',
+    $q$SELECT fn_pbs_set_washer_photo('PBS-0002', 'stamped', 'PBS-0002/stamped-zzz999.webp')$q$, 'Only stampers');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('photo paths are checked',
+    $q$SELECT fn_pbs_set_washer_photo('PBS-0002', 'engraved', 'PBS-0001/engraved-abc123.jpg')$q$, 'Photo path must be');
+SELECT pg_temp.expect_error('a voided washer takes no new photos',
+    $q$SELECT fn_pbs_set_washer_photo('PBS-0001', 'engraved', 'PBS-0001/engraved-abc123.jpg')$q$, 'voided');
+SELECT fn_pbs_set_washer_photo('pbs-0002', 'engraved', 'PBS-0002/engraved-xyz789.jpg');
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('the washer page shows both photos',
+    (SELECT engraved_photo_path || ' + ' || stamped_photo_path FROM fn_pbs_washer('PBS-0002')),
+    'PBS-0002/engraved-xyz789.jpg + PBS-0002/stamped-abc123.webp');
+RESET ROLE; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:F);
+SELECT fn_pbs_set_washer_photo('PBS-0002', 'stamped');
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect('removing the stamped photo falls back to the engraved one on the stack',
+    (SELECT photo_path FROM fn_pbs_holder_stack((SELECT public_code FROM codes WHERE who = 'bree'))),
+    'PBS-0002/engraved-xyz789.jpg');
+RESET ROLE;
+SELECT pg_temp.expect('every photo change stays on file', (SELECT count(*) FROM pbs.washer_photo), 3::bigint);
+SELECT pg_temp.expect_error('photo history can''t be edited',
+    'UPDATE pbs.washer_photo SET storage_path = NULL', 'append-only');
+SET ROLE authenticated;
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);
