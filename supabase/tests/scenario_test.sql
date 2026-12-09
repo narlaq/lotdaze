@@ -1694,22 +1694,22 @@ GRANT SELECT ON cin TO authenticated; SET ROLE authenticated;
 SELECT pg_temp.as_rider(:B);
 SELECT FROM fn_submit_rsvp((SELECT event_id FROM cin), 'going');
 SELECT pg_temp.expect_error('only hosts hand out jobs',
-    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'sweep')$q$, 'Only hosts');
+    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'lot_lead')$q$, 'Only hosts');
 SELECT pg_temp.as_rider(:A);
-SELECT fn_set_event_role((SELECT event_id FROM cin), '@Bree636', 'sweep');
+SELECT fn_set_event_role((SELECT event_id FROM cin), '@Bree636', 'lot_lead');
 SELECT pg_temp.expect_error('jobs go to riders who are going',
     $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'cole.12oclock', 'medic')$q$, 'who are going');
 SELECT pg_temp.expect_error('…on every path in, not just the function',
     $q$INSERT INTO event_role (event_id, rider_id, role, assigned_by)
        SELECT (SELECT event_id FROM cin), rider_id, 'medic', fn_me() FROM ids WHERE handle = 'cole.12oclock'$q$, 'who are going');
-SELECT pg_temp.expect_error('jobs are from the list',
-    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'dj')$q$, 'event_role_role_check');
+SELECT pg_temp.expect_error('jobs fit the kind of event (no sweep at a lot day)',
+    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'sweep')$q$, 'isn''t one for this kind');
 SELECT pg_temp.as_rider(:B);
 SELECT pg_temp.expect('the rider is told about the job, and everyone sees it on the event',
     (SELECT payload ->> 'role' FROM notification WHERE kind = 'event_role') || '/'
-    || (SELECT roles -> 0 ->> 'handle' FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM cin)), 'sweep/bree636');
+    || (SELECT roles -> 0 ->> 'handle' FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM cin)), 'lot_lead/bree636');
 SELECT pg_temp.as_rider(:A);
-SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'sweep', false);
+SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'lot_lead', false);
 SELECT pg_temp.expect('a job can be taken back',
     (SELECT count(*) FROM event_role WHERE event_id = (SELECT event_id FROM cin)), 0::bigint);
 
@@ -1728,6 +1728,63 @@ SELECT pg_temp.as_rider(:A);
 SELECT pg_temp.expect('the host sees turnout: going / checked in / walk-ins / no-shows so far',
     (SELECT said_going || '/' || checked_in || '/' || walk_ins || '/' || no_shows FROM vw_event_turnout WHERE event_id = (SELECT event_id FROM cin)),
     '2/2/1/1');
+
+-- =============================================================================
+-- 33. EACH KIND OF EVENT ASKS FOR WHAT FITS IT (031)
+-- =============================================================================
+SELECT pg_temp.expect('rides roll out, shows open their doors, track days open their gates',
+    (SELECT string_agg(code || '=' || start_label, ',' ORDER BY code) FROM event_type WHERE code IN ('RIDE_OUT', 'SHOW', 'TRACK_DAY')),
+    'RIDE_OUT=Roll out,SHOW=Doors open,TRACK_DAY=Gates open');
+SELECT pg_temp.expect('charity and memorial rides are one type',
+    (SELECT name || '/' || uses_route || '/' || spot_rules FROM event_type WHERE code = 'CHARITY'), 'Charity / Memorial Ride/true/open');
+SELECT pg_temp.expect('rides get corkers; lot days don''t',
+    (SELECT ('corker' = ANY (jobs)) || '/' || (SELECT 'corker' = ANY (jobs) FROM event_type WHERE code = 'LOT_DAY') FROM event_type WHERE code = 'RIDE_OUT'),
+    'true/false');
+SELECT pg_temp.expect('officials: shown for rides, a link on lot days, off for hang outs',
+    (SELECT string_agg(officials, ',' ORDER BY code) FROM event_type WHERE code IN ('HANG_OUT', 'LOT_DAY', 'RIDE_OUT')), 'off,optional,shown');
+
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('TRACK_DAY', 'Grattan Day', now() + interval '10 days', 'Belding, MI', p_visibility => 'public');
+SELECT FROM fn_create_event('CHARITY', 'Ride for Bigz', now() + interval '12 days', 'Portage, MI', p_visibility => 'friends',
+    p_place_name => 'VFW lot', p_location_requires_rsvp => true);
+RESET ROLE;
+CREATE TEMP TABLE kinds AS SELECT title, event_id FROM event WHERE title IN ('Grattan Day', 'Ride for Bigz', 'Sunday Lot Day');
+GRANT SELECT ON kinds TO authenticated;
+SET ROLE authenticated; SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('no lot-permission badge for a track day; a lot day still gets one',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Grattan Day')) || '/'
+    || (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Sunday Lot Day')),
+    'not_applicable/unconfirmed');
+
+SELECT pg_temp.expect_error('a charity / memorial ride says who it''s for',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), '{"distance": "25 miles"}')$q$, 'Fill in: Riding for');
+SELECT pg_temp.expect_error('details belong to the kind of event',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), '{"riding_for": "Bigz", "track_fee": "150"}')$q$, 'isn''t a detail');
+SELECT pg_temp.expect_error('links are links',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), '{"riding_for": "Bigz", "donation_link": "gofundme"}')$q$, 'https://');
+SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'),
+    '{"riding_for": "In memory of Marcus Hill", "donation_link": "https://example.com/bigz", "destination": "Fort Custer cemetery", "distance": " "}');
+SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'), '{"track_fee": "$1,150.5", "gear": "Full leathers"}');
+SELECT pg_temp.expect('money is stored as a plain amount; blanks are dropped',
+    (SELECT string_agg(key || '=' || value, ',' ORDER BY sort_order) FROM fn_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'))),
+    'track_fee=1150.5,gear=Full leathers');
+SELECT pg_temp.expect_error('…and has to be an amount',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'), '{"track_fee": "a lot"}')$q$, 'amount in dollars');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('only hosts set details',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'), '{}')$q$, 'Only hosts');
+SELECT pg_temp.expect('a friend sees who it''s for, but not where the ride goes before they can see the spot',
+    (SELECT string_agg(key, ',' ORDER BY sort_order) FROM fn_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'))),
+    'riding_for,donation_link');
+SELECT pg_temp.expect_error('event details aren''t readable straight from the table',
+    'SELECT count(*) FROM event_detail', 'permission denied');
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), 'going');
+SELECT pg_temp.expect('once they can see the spot, they see the destination too',
+    (SELECT value FROM fn_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz')) WHERE key = 'destination'), 'Fort Custer cemetery');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_event_role((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), 'bree636', 'corker');
+SELECT pg_temp.expect('a rider going on a ride can be a corker',
+    (SELECT role FROM event_role WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Ride for Bigz')), 'corker');
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)

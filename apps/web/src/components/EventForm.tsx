@@ -1,13 +1,16 @@
 // The event form, shared by "Host something" (create) and "Edit event".
 // It only collects values; the page decides what to do with them (create, or send just the changes).
-import { useState } from 'react'
+// What it asks for follows the kind of event (event_type, 031): the start's name ("Roll out"), what the
+// place is called, whether there are spot rules, saved spots / lot permission, a cap, and the kind's own
+// details (who a memorial ride is for, a track day's fee…). Change those in the database, not here.
+import { useEffect, useState } from 'react'
 import { PlacePicker } from './PlacePicker'
-import { useEventTypes, useMyOrgs, useMySpots, type MySpot, type Place } from '../lib/api'
+import { useEventTypes, useMyOrgs, useMySpots, useTypeDetails, type MySpot, type Place } from '../lib/api'
+import { detailProblem, switchKind } from '../lib/eventKinds'
 import { permissionBadge } from '../lib/permission'
 import { endTimeProblem } from '../lib/eventTime'
 import { errText, toLocalInput } from '../lib/format'
 
-export const DEFAULT_RULES = 'Respect the lot. No street riding on the way in or out. Pack out your trash. Gone by dark.'
 export type Visibility = 'invite_only' | 'friends' | 'org' | 'public'
 
 export type EventFormValues = {
@@ -18,12 +21,13 @@ export type EventFormValues = {
   saveSpot: boolean                                       // save what was typed as a new spot
   area: { label: string; placeId?: number } | null       // null = use my home city (create only)
   pin: { lat: number; lng: number } | null
+  details: Record<string, string>                         // the kind's own fields (event_type_detail key → value)
 }
 
 export const blankEvent = (): EventFormValues => ({
   type: 'LOT_DAY', title: '', start: '', end: '', visibility: 'invite_only', hostOrgId: '',
-  description: '', houseRules: DEFAULT_RULES, revealAt: '', requiresRsvp: true, capacity: '',
-  placeName: '', address: '', meetNotes: '', spotId: '', saveSpot: false, area: null, pin: null
+  description: '', houseRules: '', revealAt: '', requiresRsvp: true, capacity: '',
+  placeName: '', address: '', meetNotes: '', spotId: '', saveSpot: false, area: null, pin: null, details: {}
 })
 
 // Quick reveal times, worked out from the start time. Null when it would be in the past or after the start.
@@ -47,10 +51,22 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
   onSubmit: (v: EventFormValues) => void
 }) {
   const types = useEventTypes()
+  const typeDetails = useTypeDetails()
   const orgs = useMyOrgs()
   const adminOrgs = (orgs.data ?? []).filter((o) => o.membership_status === 'active' && (o.role === 'owner' || o.role === 'admin'))
   const [f, setF] = useState<EventFormValues>(initial)
   const [locErr, setLocErr] = useState<string | null>(null)
+  const kind = (types.data ?? []).find((t) => t.code === f.type)
+  const fields = (typeDetails.data ?? []).filter((d) => d.event_type_id === kind?.event_type_id)
+  // A new event starts with its kind's house rules (and spot rules) once the kinds have loaded.
+  useEffect(() => {
+    if (mode === 'create' && kind && !f.houseRules) setF((cur) => switchKind(cur, undefined, kind, typeDetails.data ?? [], 'create'))
+  }, [mode, kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pickKind = (code: string) => {
+    const to = (types.data ?? []).find((t) => t.code === code)
+    if (to) setF(switchKind(f, kind, to, typeDetails.data ?? [], mode))
+  }
+  const setDetail = (key: string, v: string) => setF({ ...f, details: { ...f.details, [key]: v } })
   const spots = useMySpots()
   const set = (k: keyof EventFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value })
@@ -59,7 +75,7 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
     setF({ ...f, [k]: e.target.value, spotId: '' })
 
   // Saved spots I can host at, as me or as the crew I'm hosting as.
-  const usable = (spots.data ?? []).filter((s) => !s.archived_at
+  const usable = !kind?.uses_lot_permission ? [] : (spots.data ?? []).filter((s) => !s.archived_at
     && (s.i_can_host || (!!f.hostOrgId && (s.shared_with_my_crews ?? []).includes(f.hostOrgId)) || s.spot_id === f.spotId))
   const picked = (spots.data ?? []).find((s) => s.spot_id === f.spotId)
   const pickSpot = (id: string) => {
@@ -86,10 +102,12 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
   }
 
   const hasSpot = !!(f.placeName.trim() || f.address.trim() || f.pin)
-  const spotWideOpen = f.visibility === 'public' && hasSpot && !f.requiresRsvp && !f.revealAt
+  const spotRules = kind?.spot_rules ?? 'hidden'
+  const spotWideOpen = spotRules === 'hidden' && f.visibility === 'public' && hasSpot && !f.requiresRsvp && !f.revealAt
   // Checked live while picking; Post stays off until it's fixed (the database refuses it too).
   const endProblem = endTimeProblem(f.start, f.end)
-  const canSubmit = f.title.trim().length >= 3 && !!f.start && !endProblem && !!areaLabel && !pending
+  const detailsOk = fields.every((d) => !detailProblem(d, f.details[d.key]))
+  const canSubmit = f.title.trim().length >= 3 && !!f.start && !endProblem && detailsOk && !!areaLabel && !pending
 
   const options: { v: Visibility; tag: string; name: string; note: string; off?: string }[] = [
     { v: 'invite_only', tag: 'Private', name: 'Invite only',
@@ -108,17 +126,39 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
   return (
     <>
       <label className="field"><span className="label" style={{ margin: 0 }}>What</span>
-        <select className="input" value={f.type} onChange={set('type')}>
+        <select className="input" value={f.type} onChange={(e) => pickKind(e.target.value)}>
           {(types.data ?? []).map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
-        </select></label>
+        </select>
+        {kind?.blurb && <span className="tiny muted">{kind.blurb}</span>}</label>
       <label className="field"><span className="label" style={{ margin: 0 }}>Name it</span>
         <input className="input" value={f.title} onChange={set('title')} placeholder="Sunday Lot Day" maxLength={120} /></label>
       <div className="row">
-        <label className="field grow"><span className="small muted">Starts</span><input className="input" type="datetime-local" value={f.start} onChange={set('start')} /></label>
-        <label className="field grow"><span className="small muted">Ends (optional)</span><input className="input" type="datetime-local" value={f.end} onChange={set('end')}
+        <label className="field grow"><span className="small muted">{kind?.start_label ?? 'Starts'}</span><input className="input" type="datetime-local" value={f.start} onChange={set('start')} /></label>
+        <label className="field grow"><span className="small muted">{kind?.end_label ?? 'Ends'} (optional)</span><input className="input" type="datetime-local" value={f.end} onChange={set('end')}
           min={f.start || undefined} aria-invalid={!!endProblem} aria-describedby={endProblem ? 'end-problem' : undefined} /></label>
       </div>
       {endProblem && <p id="end-problem" className="error" role="alert" style={{ margin: 0 }}>{endProblem}</p>}
+
+      {fields.length > 0 && (
+        <div className="card stack" aria-label={`${kind?.name} details`}>
+          <b>{kind?.name}</b>
+          {fields.map((d) => {
+            const problem = f.details[d.key]?.trim() ? detailProblem(d, f.details[d.key]) : null
+            return (
+              <label key={d.key} className="field">
+                <span className="small muted">{d.label}{d.is_required ? '' : ' (optional)'}{d.follows_spot ? ' — shown with the spot' : ''}</span>
+                <span className="row" style={{ gap: 6 }}>
+                  {d.kind === 'money' && <b aria-hidden>$</b>}
+                  <input className="input grow" value={f.details[d.key] ?? ''} onChange={(e) => setDetail(d.key, e.target.value)}
+                    type={d.kind === 'url' ? 'url' : 'text'} inputMode={d.kind === 'money' ? 'decimal' : undefined}
+                    maxLength={d.kind === 'url' ? 500 : 300} placeholder={d.hint ?? undefined} aria-invalid={!!problem} />
+                </span>
+                {problem && <span className="tiny error" style={{ padding: '4px 8px' }}>{problem}</span>}
+              </label>
+            )
+          })}
+        </div>
+      )}
 
       {mode === 'create' && adminOrgs.length > 0 && (
         <label className="field"><span className="label" style={{ margin: 0 }}>Host as</span>
@@ -154,8 +194,8 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
       </div>
 
       <div className="card stack">
-        <b>The spot</b>
-        <span className="small muted">Optional — you can add it later. Only riders your spot rules allow ever see it.</span>
+        <b>{kind?.place_label ?? 'The spot'}</b>
+        <span className="small muted">Optional — you can add it later.{spotRules === 'none' ? ' Everyone who can see the event sees it.' : ' Only riders your spot rules allow ever see it.'}</span>
         {usable.length > 0 && (
           <label className="field"><span className="small muted">Saved spot</span>
             <select className="input" value={f.spotId} onChange={(e) => pickSpot(e.target.value)}>
@@ -164,7 +204,7 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
             </select></label>
         )}
         {picked && <SpotStatus spot={picked} />}
-        <input className="input" value={f.placeName} onChange={setPlace('placeName')} placeholder="Place name (Old Kmart lot)" />
+        <input className="input" value={f.placeName} onChange={setPlace('placeName')} placeholder={`Place name (${kind?.place_hint ?? 'Old Kmart lot'})`} />
         <input className="input" value={f.address} onChange={setPlace('address')} placeholder="Address (for Navigate)" />
         <input className="input" value={f.meetNotes} onChange={set('meetNotes')} placeholder="Meet notes (back lot by the docks)" />
         <div className="row">
@@ -172,14 +212,16 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
           {f.pin && <button type="button" className="link-btn small" onClick={() => setF({ ...f, pin: null, spotId: '' })}>Clear pin</button>}
         </div>
         {locErr && <p className="error">{locErr}</p>}
-        {!f.spotId && f.placeName.trim() && (
+        {kind?.uses_lot_permission && !f.spotId && f.placeName.trim() && (
           <label className="check"><input type="checkbox" checked={f.saveSpot} onChange={set('saveSpot')} />
             <span>Save this spot to <b>My spots</b> <span className="muted">— reuse it, keep the owner’s OK on file, share it</span></span></label>
         )}
 
+        {spotRules !== 'none' && <>
         <b style={{ marginTop: 6 }}>Spot rules</b>
+        {spotRules === 'open' && <span className="small muted">Usually out in the open for this kind of event — hold it back if you need to.</span>}
         <label className="check"><input type="checkbox" checked={f.requiresRsvp} onChange={set('requiresRsvp')} />
-          <span>Only riders who RSVP <b>going</b> or <b>maybe</b> see the spot <span className="muted">(recommended)</span></span></label>
+          <span>Only riders who RSVP <b>going</b> or <b>maybe</b> see the spot {spotRules === 'hidden' && <span className="muted">(recommended)</span>}</span></label>
         <span className="small muted">Hold it back until…</span>
         <div className="seg" role="group" aria-label="Reveal the spot">
           {([['', 'No wait'], ['night_before', 'Night before'], ['morning_of', 'Morning of']] as const).map(([k, label]) => {
@@ -191,6 +233,7 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
         </div>
         <label className="field"><span className="small muted">…or pick a time</span>
           <input className="input" type="datetime-local" value={f.revealAt} onChange={set('revealAt')} /></label>
+        </>}
         {spotWideOpen && (
           <p className="error" role="alert" style={{ margin: 0 }}>
             Heads up: this is public with no spot rules, so anyone on LotDaze sees the exact spot{mode === 'create' ? ' the moment you post' : ''}.
@@ -201,9 +244,11 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
       <label className="field"><span className="label" style={{ margin: 0 }}>House rules</span>
         <textarea className="input" value={f.houseRules} onChange={set('houseRules')} /></label>
       <label className="field"><span className="label" style={{ margin: 0 }}>Details (optional)</span>
-        <textarea className="input" value={f.description} onChange={set('description')} placeholder="What to bring, skill level, rain plan…" /></label>
-      <label className="field"><span className="small muted">Cap (optional)</span>
-        <input className="input" type="number" min={1} value={f.capacity} onChange={set('capacity')} placeholder="No limit" /></label>
+        <textarea className="input" value={f.description} onChange={set('description')} placeholder="What to bring, rain plan, anything else…" /></label>
+      {kind?.uses_capacity !== false && (
+        <label className="field"><span className="small muted">Cap (optional)</span>
+          <input className="input" type="number" min={1} value={f.capacity} onChange={set('capacity')} placeholder="No limit" /></label>
+      )}
 
       {!!error && <p className="error" role="alert">{errText(error)}</p>}
       <button className="btn paint block" disabled={!canSubmit} onClick={() => onSubmit({ ...f, area: f.area ?? (homeLabel ? { label: homeLabel } : null) })}>

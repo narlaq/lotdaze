@@ -6,7 +6,8 @@ import { RouteCard } from '../components/Route'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
 import { ReportButton } from '../components/Report'
-import { jobLabel, useAttendees, useCheckIn, useEvent, useEventUpdates, useMe, useMyCheckIn, useViewAs, type Audience } from '../lib/api'
+import { jobLabel, useAttendees, useCheckIn, useEvent, useEventDetails, useEventTypes, useEventUpdates, useMe, useMyCheckIn, useViewAs, type Audience } from '../lib/api'
+import { showDetail } from '../lib/eventKinds'
 import { errText, fmtDayTime, fmtTime, fromNow } from '../lib/format'
 import { detectPlatform, navigateUrl, wazeUrl } from '../lib/location'
 import { permissionBadge } from '../lib/permission'
@@ -16,6 +17,8 @@ export function EventPage() {
   const { data, isLoading, error } = useEvent(id)
   const people = useAttendees(id)
   const updates = useEventUpdates(id)
+  const details = useEventDetails(id)
+  const types = useEventTypes()
   const [params, setParams] = useSearchParams()
 
   // Host preview ("view as"): ?as=stranger|friend|crew|invited|going & at=now|reveal|start
@@ -43,6 +46,7 @@ export function EventPage() {
   )
 
   const { decorum, requiresRsvp } = data
+  const kind = (types.data ?? []).find((t) => t.code === data.card.event_type_code)
   // In preview, show what that made-up rider would get: the database decided (fn_event_view_as).
   const v = as ? view.data : undefined
   const card = !v ? data.card : {
@@ -66,7 +70,7 @@ export function EventPage() {
       <div className="seg" role="group" aria-label="When">
         <button aria-pressed={atKey === 'now'} onClick={() => setView('at', 'now')}>Right now</button>
         <button aria-pressed={atKey === 'reveal'} disabled={!data.card.location_reveal_at} onClick={() => setView('at', 'reveal')}>At spot drop</button>
-        <button aria-pressed={atKey === 'start'} onClick={() => setView('at', 'start')}>Roll-out time</button>
+        <button aria-pressed={atKey === 'start'} onClick={() => setView('at', 'start')}>{kind?.start_label ?? 'Starts'}</button>
       </div>
       {v && <span className="small row" style={{ gap: 8 }}>
         <span className={`badge ${v.sees_spot ? 'ok' : v.sees_event ? 'warn' : 'bad'}`}>{v.sees_spot ? 'Event + spot' : v.sees_event ? 'Event only' : 'Nothing'}</span>
@@ -109,12 +113,25 @@ export function EventPage() {
       <div>
         <Title size="lg" spray={110}>{card.title}</Title>
         <p style={{ margin: '2px 0 0', fontVariantNumeric: 'tabular-nums' }}>
-          {fmtDayTime(card.starts_at!)}{card.ends_at ? ` – ${fmtTime(card.ends_at)}` : ''}
+          {kind && kind.start_label !== 'Starts' ? `${kind.start_label} ` : ''}{fmtDayTime(card.starts_at!)}
+          {card.ends_at ? (kind && kind.end_label !== 'Ends' ? ` · ${kind.end_label.toLowerCase()} ${fmtTime(card.ends_at)}` : ` – ${fmtTime(card.ends_at)}`) : ''}
         </p>
         <p className="small muted" style={{ margin: 0 }}>Hosted by <b style={{ color: 'var(--ink)' }}>{card.host_org_name ?? card.host_handle}</b> · {card.general_area}</p>
         {who && <p className="small" style={{ margin: '6px 0 0' }}><span className={`badge ${who[2]}`}>{who[0]}</span> <span className="muted">{who[1]}</span></p>}
       </div>
       {card.status === 'canceled' && <p className="error">This event was canceled.</p>}
+      {(details.data ?? []).length > 0 && !as && (
+        <section className="card stack small" aria-label="Details" style={{ gap: 6 }}>
+          {(details.data ?? []).map((d) => (
+            <div key={d.key} className="row" style={{ alignItems: 'baseline', gap: 10 }}>
+              <span className="muted" style={{ minWidth: 110 }}>{d.label}</span>
+              {d.kind === 'url'
+                ? <a href={d.value} target="_blank" rel="noreferrer noopener" className="grow" style={{ fontWeight: 700, wordBreak: 'break-all' }}>{d.value.replace(/^https?:\/\//, '')}</a>
+                : <b className="grow">{showDetail(d.kind, d.value)}</b>}
+            </div>
+          ))}
+        </section>
+      )}
       {card.description && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{card.description}</p>}
 
       {card.location_visible ? (
