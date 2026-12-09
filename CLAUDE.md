@@ -141,7 +141,10 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   until the rider can see the spot); lot-permission badge and public numbers skip kinds without lot permission.
   032: holders fix a logged accomplishment's details (which one, date, town, proof, note) until the first
   vouch — `fn_pbs_edit_award` appends to `pbs.award_edit` (ledgered), `vw_award_status` reads the latest edit,
-  `fn_pbs_award` returns `can_edit`. Scenario test: 410 checks.
+  `fn_pbs_award` returns `can_edit`. 033: deleting a canceled event (`fn_delete_event`: its hosts, or an app_admin with a
+  reason) — soft: `event.deleted_at/deleted_by/delete_reason`, hidden from everyone incl. hosts via
+  `private.fn_event_access`, chat closed, its alerts cleared; undo in the SQL Editor (README "Moderation").
+  Scenario test: 420 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
