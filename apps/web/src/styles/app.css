@@ -89,6 +89,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .input { height: 48px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); padding: 0 14px; font-size: 16px; width: 100%; }
 textarea.input { height: auto; min-height: 88px; padding: 10px 14px; resize: vertical; }
 .input:focus { border-color: var(--ink); outline: none; }
+.input[aria-invalid='true'] { border-color: var(--stop); box-shadow: 0 0 0 1px var(--stop); }
 .code-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .code-boxes .input { height: 56px; text-align: center; font-size: 24px; font-weight: 800; padding: 0; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; min-height: 44px; }

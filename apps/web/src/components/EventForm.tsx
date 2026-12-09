@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { PlacePicker } from './PlacePicker'
 import { useEventTypes, useMyOrgs, useMySpots, type MySpot, type Place } from '../lib/api'
 import { permissionBadge } from '../lib/permission'
+import { endTimeProblem } from '../lib/eventTime'
 import { errText, toLocalInput } from '../lib/format'
 
 export const DEFAULT_RULES = 'Respect the lot. No street riding on the way in or out. Pack out your trash. Gone by dark.'
@@ -86,7 +87,9 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
 
   const hasSpot = !!(f.placeName.trim() || f.address.trim() || f.pin)
   const spotWideOpen = f.visibility === 'public' && hasSpot && !f.requiresRsvp && !f.revealAt
-  const canSubmit = f.title.trim().length >= 3 && !!f.start && !!areaLabel && !pending
+  // Checked live while picking; Post stays off until it's fixed (the database refuses it too).
+  const endProblem = endTimeProblem(f.start, f.end)
+  const canSubmit = f.title.trim().length >= 3 && !!f.start && !endProblem && !!areaLabel && !pending
 
   const options: { v: Visibility; tag: string; name: string; note: string; off?: string }[] = [
     { v: 'invite_only', tag: 'Private', name: 'Invite only',
@@ -112,8 +115,10 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
         <input className="input" value={f.title} onChange={set('title')} placeholder="Sunday Lot Day" maxLength={120} /></label>
       <div className="row">
         <label className="field grow"><span className="small muted">Starts</span><input className="input" type="datetime-local" value={f.start} onChange={set('start')} /></label>
-        <label className="field grow"><span className="small muted">Ends (optional)</span><input className="input" type="datetime-local" value={f.end} onChange={set('end')} /></label>
+        <label className="field grow"><span className="small muted">Ends (optional)</span><input className="input" type="datetime-local" value={f.end} onChange={set('end')}
+          min={f.start || undefined} aria-invalid={!!endProblem} aria-describedby={endProblem ? 'end-problem' : undefined} /></label>
       </div>
+      {endProblem && <p id="end-problem" className="error" role="alert" style={{ margin: 0 }}>{endProblem}</p>}
 
       {mode === 'create' && adminOrgs.length > 0 && (
         <label className="field"><span className="label" style={{ margin: 0 }}>Host as</span>
