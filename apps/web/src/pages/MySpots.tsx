@@ -3,9 +3,10 @@
 // Add a spot here (or "Save this spot" when hosting); records, sharing and hosts live on the spot's page.
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { AddressSearch } from '../components/AddressSearch'
 import { BackIcon } from '../components/Icons'
 import { EmptyState, Title } from '../components/Street'
-import { useMyOrgs, useMySpots, useSaveSpot, type MySpot } from '../lib/api'
+import { useMe, useMyOrgs, useMySpots, usePlacePoint, useSaveSpot, type MySpot } from '../lib/api'
 import { errText } from '../lib/format'
 import { SPOT_KINDS, daysUntil, permissionBadge, spotKindLabel } from '../lib/permission'
 
@@ -38,7 +39,9 @@ export function MySpots() {
   const orgs = useMyOrgs()
   const save = useSaveSpot()
   const ownedCrews = (orgs.data ?? []).filter((o) => o.membership_status === 'active' && o.role === 'owner')
-  const [f, setF] = useState({ name: '', kind: 'lot', address: '', crew: params.get('crew') ?? '' })
+  const [f, setF] = useState({ name: '', kind: 'lot', address: '', crew: params.get('crew') ?? '', pin: null as { lat: number; lng: number } | null })
+  const { data: me } = useMe()
+  const town = usePlacePoint(me?.home_place_id).data
   const [adding, setAdding] = useState(!!params.get('crew'))
 
   const all = spots.data ?? []
@@ -46,7 +49,8 @@ export function MySpots() {
   const crew = all.filter((s) => s.i_manage && s.owner_org_id)
   const others = all.filter((s) => !s.i_manage)
 
-  const add = () => save.mutate({ name: f.name.trim(), kind: f.kind, address: f.address.trim(), ownerOrgId: f.crew || undefined },
+  const add = () => save.mutate({ name: f.name.trim(), kind: f.kind, address: f.address.trim(), ownerOrgId: f.crew || undefined,
+                                  lat: f.pin?.lat, lng: f.pin?.lng },
     { onSuccess: (s) => nav(`/spots/${s.spot_id}`) })
 
   return (
@@ -67,7 +71,9 @@ export function MySpots() {
             <select className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} aria-label="Kind of spot">
               {SPOT_KINDS.map((k) => <option key={k} value={k}>{spotKindLabel(k)}</option>)}
             </select>
-            <input className="input" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Address (optional)" />
+            <AddressSearch value={f.address} placeholder="Address (optional)" near={town ? { lat: Number(town.latitude), lng: Number(town.longitude) } : null}
+              onChange={(address) => setF({ ...f, address, pin: null })}
+              onPick={(s) => setF({ ...f, address: s.address, name: f.name.trim() ? f.name : s.label, pin: { lat: +s.lat.toFixed(5), lng: +s.lng.toFixed(5) } })} />
             {ownedCrews.length > 0 && (
               <select className="input" value={f.crew} onChange={(e) => setF({ ...f, crew: e.target.value })} aria-label="Whose spot">
                 <option value="">Mine</option>

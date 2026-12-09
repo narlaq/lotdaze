@@ -244,3 +244,11 @@ dialog.photo-viewer::backdrop { background: rgba(0, 0, 0, .8); }
 .pbs-pick.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .pbs-pick:disabled { opacity: .55; cursor: default; }
 .hash { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+
+/* ---------- address suggestions ---------- */
+.suggest { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1.5px solid var(--ink);
+           border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+.suggest-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font: inherit; color: inherit;
+               background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 14px; min-height: 48px; cursor: pointer; }
+.suggest-row.on, .suggest-row:hover { background: var(--raised); }
+.suggest-note { padding: 8px 14px; }
