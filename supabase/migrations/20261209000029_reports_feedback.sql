@@ -10,6 +10,7 @@
 --                              event title, crew name or chat) and how many reports that target has.
 --                              Message text is NOT in the list: reading a chat goes through
 --                              fn_admin_review_conversation (007), which logs every read with a reason.
+--   * fn_moderator_read_chat — that same audited read, with each sender's handle (for the app).
 --   * feedback               — testers send bugs, ideas and "this felt off" from Me. Each rider reads
 --                              their own; app admins read all and set a status and a reply, which the
 --                              rider sees (and gets an alert for). Up to 20 a day per rider.
@@ -224,6 +225,41 @@ BEGIN
         , report.created_at DESC
     LIMIT 200;
 END $$;
+
+-- The audited chat read (007) with handles, for the moderators' screen. Every call is logged.
+CREATE OR REPLACE FUNCTION public.fn_moderator_read_chat
+(
+    p_conv UUID
+    , p_reason TEXT
+)
+RETURNS TABLE
+(
+    message_id UUID
+    , sender_handle TEXT
+    , kind TEXT
+    , body TEXT
+    , created_at TIMESTAMPTZ
+    , edited_at TIMESTAMPTZ
+    , deleted_at TIMESTAMPTZ
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+    SELECT
+        chat.message_id
+        , CAST ( sender.handle AS TEXT ) AS sender_handle
+        , chat.kind
+        , chat.body
+        , chat.created_at
+        , chat.edited_at
+        , chat.deleted_at
+    FROM
+        fn_admin_review_conversation(p_conv, p_reason) chat
+        LEFT JOIN rider sender ON sender.rider_id = chat.sender_id
+    ORDER BY
+        chat.created_at;
+$$;
 
 -- Closing a report needs a note saying what was done.
 CREATE OR REPLACE FUNCTION public.fn_review_report
@@ -476,6 +512,7 @@ END $$;
 REVOKE EXECUTE ON FUNCTION public.fn_my_staff() FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.fn_report(TEXT, UUID, TEXT, TEXT) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.fn_reports(BOOLEAN) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.fn_moderator_read_chat(UUID, TEXT) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.fn_review_report(UUID, TEXT, TEXT) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.fn_send_feedback(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.fn_feedback_list(TEXT) FROM PUBLIC, anon;
@@ -483,6 +520,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_review_feedback(UUID, TEXT, TEXT) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.fn_my_staff() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_report(TEXT, UUID, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_reports(BOOLEAN) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_moderator_read_chat(UUID, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_review_report(UUID, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_send_feedback(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_feedback_list(TEXT) TO authenticated;

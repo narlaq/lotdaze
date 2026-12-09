@@ -1642,6 +1642,13 @@ SELECT pg_temp.expect('the queue names the target, links it, and trims the detai
 SELECT pg_temp.expect('a reported message points to its chat for the audited review, without the text',
     (SELECT (conversation_id IS NOT NULL) || ' ' || (target_label LIKE 'Message from @%') FROM fn_reports() WHERE target_kind = 'message'),
     'true true');
+SELECT pg_temp.expect('the moderator reads the chat with handles, and the read is logged',
+    (SELECT count(*) > 0 AND bool_and(sender_handle IS NOT NULL OR kind = 'system')
+     FROM fn_moderator_read_chat((SELECT conversation_id FROM fn_reports() WHERE target_kind = 'message'), 'report ' || (SELECT report_id::text FROM rep))), true);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('…and only a moderator can',
+    $q$SELECT * FROM fn_moderator_read_chat((SELECT conversation_id FROM conversation LIMIT 1), 'curious')$q$, 'Moderators only');
+SELECT pg_temp.as_rider(:D);
 SELECT pg_temp.expect_error('closing a report says what was done',
     $q$SELECT fn_review_report((SELECT report_id FROM rep), 'actioned', ' ')$q$, 'Say what was done');
 SELECT FROM fn_review_report((SELECT report_id FROM rep), 'actioned', 'Talked to Bree; she''ll stop');

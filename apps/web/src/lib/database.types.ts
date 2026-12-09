@@ -2893,6 +2893,11 @@ isOneToOne: false
 "fn_mark_read":
 { Args: { "p_conv": string }; Returns: undefined
                            },
+"fn_moderator_read_chat":
+{ Args: { "p_conv": string,"p_reason": string }; Returns: {
+              "body": string,"created_at": string,"deleted_at": string,"edited_at": string,"kind": string,"message_id": string,"sender_handle": string
+            }[]
+                           },
 "fn_my_rider_code":
 { Args: Record<PropertyKey, never>; Returns: {
               "code": string,"expires_at": string
