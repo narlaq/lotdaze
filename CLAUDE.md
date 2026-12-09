@@ -86,7 +86,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-11-30)
+## Status (2026-12-09)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -124,7 +124,14 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   bucket `lotdaze-washers` via the Worker (`apps/web/worker/`, `wrangler.jsonc`): upload checks rights as the
   rider, stores, records (deletes on refusal); `/washers/*` serves them. 027: `pbs.proper.stamped_on` (stamping
   date; the accomplishment date is `award.performed_at`) and `stamper_initials` (2–3 letters, shown publicly;
-  default = the stamper's last). Scenario test: 314 checks.
+  default = the stamper's last). 028: reads for the earning/staff screens (`fn_pbs_award` share link, richer
+  `fn_pbs_my_awards`, stamp queue + defaults, challenges, moves, staff list, `fn_pbs_set_role` by handle,
+  challenge by washer serial), PBS alerts to the holder, one open challenge per rider per award, no PUBLIC
+  execute on `fn_pbs_*`. 029: `fn_my_staff`, `fn_report` checks/de-dupes, `fn_reports` queue +
+  `fn_moderator_read_chat` (audited), closing a report needs a note, tester `feedback` table (own + app_admin
+  read; `fn_send_feedback` 20/day, `fn_feedback_list`, `fn_review_feedback` → `feedback_update` alert).
+  030: event jobs only for riders going (trigger) + `fn_set_event_role` by handle (`event_role` alert).
+  Scenario test: 383 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
@@ -154,8 +161,16 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   database was the cause of a "permission denied for table rider" report after 015.
 - Lot permission (022): Me → My spots, spot page (records, sharing, crew hosts, archive), crew spots on
   the crew page, saved-spot picker + "Save this spot" in Host/Edit, Verbal OK badge, alerts on Me.
-- Not built yet in the app: video (links only for now), officials coordination UI,
-  report-a-rider UI, crew search/discovery, crew logos, PBS logging/witness/stamp screens, notifications/push.
+- Beta build (2026-12-09): PBS earning (log `/me/boltstack/log`, award/share/vouch `/pbs/a/:id`, list
+  `/pbs/list`, staff `/pbs/staff`: queue, stamp, challenges, moves, roles; challenge on washer pages);
+  report rider/event/crew/message (`components/Report.tsx`), staff page `/admin` (reports, tester feedback),
+  beta feedback form on Me + `/me/feedback`; "I'm here" check-in on the event page, check-ins / jobs /
+  officials on Manage (`components/EventHostTools.tsx`), public numbers `/stats`, host track record on
+  profiles and crews, crew stats opt-out on CrewEdit, mute in chat, riding styles on Me + profile, admin
+  delete on spot pages. A link opened signed out (witness link, event) is remembered through sign-in
+  (`App.tsx`, localStorage, 1 hour).
+- Not built yet in the app: video (links only for now), crew search/discovery, crew logos, push notifications,
+  suspending riders from the app (SQL Editor — README "Moderation").
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
 - Next: Proper BoltStack — questions 1–7 in docs/boltstack-public.md (permanent address before printing QR
