@@ -3,6 +3,7 @@
 // status and can give it back. Every action is a database function (022_lot_permissions.sql).
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AddressSearch } from '../components/AddressSearch'
 import { TwoTap } from '../components/Pbs'
 import { BackIcon } from '../components/Icons'
 import { EmptyState, Title } from '../components/Street'
@@ -250,6 +251,7 @@ function EditSpot({ spotId, s, onDone }: {
   const [f, setF] = useState({ name: s.name ?? '', kind: s.spot_kind ?? 'lot', address: s.address ?? '', notes: s.notes ?? '',
     pin: s.latitude != null && s.longitude != null ? { lat: Number(s.latitude), lng: Number(s.longitude) } : null as { lat: number; lng: number } | null })
   const [locErr, setLocErr] = useState<string | null>(null)
+  const [pinFromSearch, setPinFromSearch] = useState(false)
   const pinHere = () => navigator.geolocation.getCurrentPosition(
     (p) => setF((cur) => ({ ...cur, pin: { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) } })),
     () => setLocErr('Could not get your location.'), { enableHighAccuracy: true, timeout: 15000 })
@@ -259,7 +261,9 @@ function EditSpot({ spotId, s, onDone }: {
       <select className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} aria-label="Kind of spot">
         {SPOT_KINDS.map((k) => <option key={k} value={k}>{spotKindLabel(k)}</option>)}
       </select>
-      <input className="input" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Address" />
+      <AddressSearch value={f.address} placeholder="Address" near={f.pin}
+        onChange={(address) => { setF({ ...f, address, pin: pinFromSearch ? null : f.pin }); setPinFromSearch(false) }}
+        onPick={(p) => { setPinFromSearch(true); setF({ ...f, address: p.address, pin: { lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5) } }) }} />
       <input className="input" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Private notes (gate code, where to park) — not copied to events" />
       <div className="row">
         <button type="button" className="btn grow" onClick={pinHere}>{f.pin ? `Pinned: ${f.pin.lat}, ${f.pin.lng}` : 'I’m here — pin it'}</button>

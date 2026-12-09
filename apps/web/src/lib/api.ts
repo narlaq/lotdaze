@@ -1259,3 +1259,37 @@ export function useAdminDeleteSpot() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['spot'] }); qc.invalidateQueries({ queryKey: ['my-spots'] }) }
   })
 }
+
+// =============================================================================
+// Address search as you type (worker/places.ts → Geoapify, Photon as backup; docs/address-search.md)
+// =============================================================================
+export type AddressSuggestion = { label: string; address: string; lat: number; lng: number }
+export type AddressAnswer = { results: AddressSuggestion[]; provider: 'geoapify' | 'photon' | 'none'; attribution: string }
+
+/** The center of a town from the places list — where address search looks first. */
+export const usePlacePoint = (placeId?: number | null) =>
+  useQuery({
+    queryKey: ['place-point', placeId],
+    enabled: !!placeId,
+    staleTime: Infinity,
+    queryFn: async () => maybe(await supabase.from('place').select('latitude, longitude').eq('place_id', placeId!).maybeSingle())
+  })
+
+/** Suggestions for what's typed so far. Waits for 3 characters; the box waits for a pause in typing. */
+export const useAddressSearch = (q: string, near?: { lat: number; lng: number } | null) =>
+  useQuery({
+    queryKey: ['address-search', q.trim().toLowerCase(), near?.lat, near?.lng],
+    enabled: q.trim().length >= 3,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }): Promise<AddressAnswer> => {
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) throw new Error('Sign in first')
+      const u = new URLSearchParams({ q: q.trim() })
+      if (near) { u.set('lat', String(near.lat)); u.set('lng', String(near.lng)) }
+      const res = await fetch(`/api/places?${u}`, { signal, headers: { authorization: `Bearer ${data.session.access_token}`, apikey: supabaseAnonKey } })
+      const body = (await res.json().catch(() => ({}))) as AddressAnswer & { error?: string }
+      if (!res.ok) throw new Error(body.error ?? 'Address search isn’t answering right now — type it in.')
+      return body
+    }
+  })
