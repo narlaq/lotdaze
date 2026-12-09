@@ -7,6 +7,30 @@ ready; uploads go to Cloudflare R2 (026).
 Goal: anyone who earned washers can see their stack, and anyone can check that a washer is real, whether
 or not they use LotDaze. LotDaze stays one way in, not the only way.
 
+## Built (028, 2026-12-09): earning in the app
+
+The whole path from "did it" to "proper", in LotDaze:
+
+1. **Log** (`/me/boltstack/log`, `pages/LogAward.tsx`): pick from the list (search by name or number),
+   when, where (town only), proof (someone saw it / video link / both), optional note. Or log it **for a
+   friend** by their PB- code — then you're their first witness.
+2. **Ask a witness** (`/pbs/a/<award id>`, `pages/AwardPage.tsx`): the award page shows the logged →
+   witnessed → stamped steps and, for the holder, a share link + QR code. The award id is the link;
+   anyone signed in who has it can open it (`fn_pbs_award`). The note and witness statements show only to
+   the holder and staff.
+3. **Vouch**: the witness opens the link and taps "I saw it". No stack yet? They start one right there.
+4. **Stamp**: stampers get a queue (`/pbs/staff`, `fn_pbs_stamp_queue`) — witnessed first. On the award
+   page: record a witness who told them in person, and stamp it with the next free serial, today's date
+   and their last initials filled in (`fn_pbs_stamp_defaults`).
+5. **Challenge**: anyone signed in, from the award page or the public washer page (by serial). PBS
+   admins rule on the Challenges tab; upheld = voided. One open challenge per rider per award.
+6. **Alerts** on Me: witnessed, stamped, challenged, ruled.
+
+PBS admins also get **Moves** (account moves waiting on an admin, after the 7-day wait) and **Staff**
+(add/remove stampers and admins by handle). **The list** (`/pbs/list`, public) shows every
+accomplishment by vibe with your progress, and a **record check** that walks the hash chain
+(`fn_pbs_verify_ledger`) for anyone.
+
 ## Built (025, 2026-11-30)
 
 **Stack cards** (`/pbs/<code>`, `pages/PbsStack.tsx`): each washer shows a washer drawn in its vibe's
@@ -56,8 +80,9 @@ photos (2,000–3,000 washers with both photos).
 | Stack page `/pbs/<PB-code>` | LotDaze app, works signed out | anyone with the code. Shows the holder's name and **stamped propers only** (accomplishment, vibe, serial, stamped date) |
 | `fn_pbs_holder_stack(code)` | database, open to everyone | feeds the page above |
 | `fn_pbs_verify_washer(serial)` | database, open to everyone | what a washer is for, the holder, when and where (city), how many witnessed it, stamped date, valid or voided. **No page uses it yet** |
-| `fn_pbs_catalog()` | database, open to everyone | vibes and accomplishments. No page in the app |
-| `fn_pbs_ledger_head()` / `fn_pbs_verify_ledger()` | database, open to everyone | proof the record hasn't been edited. No page |
+| `fn_pbs_catalog()` | database, open to everyone | vibes and accomplishments — the list page `/pbs/list` (works signed out) |
+| `fn_pbs_ledger_head()` / `fn_pbs_verify_ledger()` | database, open to everyone | proof the record hasn't been edited — "The record" card on `/pbs/list` |
+| Award page `/pbs/a/<id>` | LotDaze app, signed in | the share link a holder sends a witness (028) |
 | Me → Proper BoltStack | LotDaze app, signed in | your whole stack, including partials (logged, witnessed, waiting for a stamp) |
 | Staff-made stacks | lot days | a card with a PB- code (public) and a one-time claim code (secret) to link the stack to an account later |
 

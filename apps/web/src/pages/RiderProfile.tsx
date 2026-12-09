@@ -1,11 +1,14 @@
-// A rider's profile — kept small on purpose: handle, garage, and the crews they chose to show.
+// A rider's profile — kept small on purpose: handle, riding styles, garage, the crews they chose to
+// show, and their record as a host (events completed, incident-free — fn_track_record, 009).
 // What's visible is decided by the database (vw_rider_profile + the rider's privacy circle);
 // this page shows whatever comes back and says plainly when something is private.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { BackIcon } from '../components/Icons'
+import { ReportButton } from '../components/Report'
 import { EmptyState, Title } from '../components/Street'
+import { TrackRecord } from '../components/TrackRecord'
 import { useGaragePhotos, usePeopleAction, useRiderProfile, useStartDm } from '../lib/api'
 import { errText } from '../lib/format'
 
@@ -61,6 +64,9 @@ export function RiderProfile() {
         <p className="small muted">@{r.handle} keeps their garage and crews private.</p>
       ) : (
         <>
+          {(r.riding_styles ?? []).length > 0 && (
+            <div className="badges" aria-label="Riding styles">{(r.riding_styles ?? []).map((s) => <span key={s} className="badge">{s}</span>)}</div>
+          )}
           <section className="stack" aria-label="Garage">
             <h2 className="label">Garage</h2>
             {(r.garage ?? []).length === 0 && <p className="small muted" style={{ margin: 0 }}>Nothing in the garage yet.</p>}
@@ -85,6 +91,7 @@ export function RiderProfile() {
           )}
         </>
       )}
+      <TrackRecord riderId={r.rider_id!} who={isMe ? 'You' : `@${r.handle}`} />
 
       {!isMe && (
         <div style={{ marginTop: 8 }}>
@@ -95,6 +102,7 @@ export function RiderProfile() {
                 <button className="link-btn small" style={{ color: 'var(--stop)' }} disabled={act.isPending}
                   onClick={() => act.mutate({ action: 'block', riderId: r.rider_id! }, { onSuccess: () => nav('/people', { replace: true }) })}>Yes, block</button>
                 <button className="link-btn small" onClick={() => setConfirmBlock(false)}>No</button></span>}
+          {' '}<ReportButton kind="rider" id={r.rider_id!} what={`@${r.handle}`} />
         </div>
       )}
     </main>

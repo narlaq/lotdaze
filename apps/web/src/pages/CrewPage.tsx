@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
 import { RiderRow } from '../components/RiderRow'
+import { ReportButton } from '../components/Report'
 import { EmptyState, Title } from '../components/Street'
+import { TrackRecord } from '../components/TrackRecord'
 import { useConversations, useMySpots, useOrg, useOrgAction, useOrgRoster } from '../lib/api'
 import { SpotRow } from './MySpots'
 import { errText } from '../lib/format'
@@ -125,6 +127,8 @@ export function CrewPage() {
           </div>
         ))}
       </section>
+      <TrackRecord orgId={id} who={o.name ?? 'this crew'} />
+      {!o.i_am_admin && <ReportButton kind="org" id={id} what="this crew" />}
     </main>
   )
 }

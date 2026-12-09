@@ -1,10 +1,11 @@
-// The host's home base for one event: countdown, checklist, invites, updates, edit, view-as, cancel,
-// and the after-event report once the event has started.
+// The host's home base for one event: countdown, checklist, invites, jobs, officials, updates, edit,
+// view-as, cancel, check-ins and the after-event report once the event has started.
 // Everything here is read from views the host is allowed to see; every change goes through a fn_*.
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon } from '../components/Icons'
 import { EventReportCard } from '../components/EventReport'
+import { JobsCard, OfficialsCard, TurnoutCard } from '../components/EventHostTools'
 import { Invites } from '../components/Invites'
 import { RouteEditor } from '../components/Route'
 import { Title, TypeSticker } from '../components/Street'
@@ -120,6 +121,7 @@ export function Manage() {
         ))}
       </section>
       {h.capacity && <p className="small muted" style={{ margin: 0 }}>Cap: {h.capacity}. Raising it fills spots from the waitlist automatically.</p>}
+      {started && !canceled && <TurnoutCard eventId={id} />}
 
       {editable && (
         <section className="card" aria-label="Checklist">
@@ -136,6 +138,8 @@ export function Manage() {
       {editable && <Invites eventId={id} isHost visibility={h.visibility} startOpen={params.get('invite') === '1'} />}
 
       {editable && <RouteEditor eventId={id} />}
+      {!canceled && <JobsCard eventId={id} />}
+      {!canceled && <OfficialsCard eventId={id} />}
 
       <section className="card stack" aria-label="Updates">
         <b>Updates</b>

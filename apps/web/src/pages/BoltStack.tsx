@@ -5,9 +5,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
+import { StageBadge } from '../components/Pbs'
 import { Title } from '../components/Street'
-import { useMe, usePbsAction, usePbsMe } from '../lib/api'
-import { errText, fmtDay } from '../lib/format'
+import { WasherIcon, listNo } from '../components/Washer'
+import { useMe, useMyAwardList, usePbsAction, usePbsMe } from '../lib/api'
+import { errText, fmtDateOnly, fmtDay } from '../lib/format'
 
 export function BoltStack() {
   const { data: me } = useMe()
@@ -27,6 +29,8 @@ export function BoltStack() {
       {act.error && <p className="error" role="alert">{errText(act.error)}</p>}
 
       {d?.holder ? <Linked d={d} act={act} /> : d && <NotLinked d={d} act={act} defaultName={me?.handle ?? ''} />}
+      <Link to="/pbs/list" className="btn block">The list — everything you can earn</Link>
+      {staff && <Link to="/pbs/staff" className="btn ink block">Staff: stamp queue{(d?.roles ?? []).includes('pbs_admin') ? ', challenges, moves' : ''}</Link>}
       {staff && <StaffTools act={act} />}
     </main>
   )
@@ -58,6 +62,8 @@ function Linked({ d, act }: { d: D; act: Act }) {
           </div>
         ))}
       </section>
+      <Link to="/me/boltstack/log" className="btn paint block">Log an accomplishment</Link>
+      <MyAwards />
       <Link to={`/pbs/${h.code}`} className="btn block">Public stack page</Link>
 
       {d.to_answer.map((m) => (
@@ -72,6 +78,33 @@ function Linked({ d, act }: { d: D; act: Act }) {
         </section>
       ))}
     </>
+  )
+}
+
+/** Everything on my stack, newest first: in progress (needs a witness / a stamper), propers, voided. */
+function MyAwards() {
+  const q = useMyAwardList()
+  const rows = q.data ?? []
+  if (q.isLoading || rows.length === 0) return null
+  const next = (stage: string, n: number, m: number) =>
+    stage === 'logged' ? `Needs ${m - n} more witness${m - n === 1 ? '' : 'es'} — tap to send the link`
+      : stage === 'witnessed' ? 'Witnessed — find a stamper' : ''
+  return (
+    <section className="stack" aria-label="My accomplishments" style={{ gap: 8 }}>
+      <h2 className="label">My accomplishments</h2>
+      {rows.map((a) => (
+        <Link key={a.award_id} to={a.stage === 'proper' && a.serial ? `/pbs/w/${a.serial}` : `/pbs/a/${a.award_id}`} className="card pbs-row">
+          <WasherIcon color={a.vibe_color} size={34} />
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span className="muted small">{listNo(a.accomplishment_number)}</span> <b>{a.accomplishment}</b>
+            <span className="tiny muted" style={{ display: 'block' }}>{fmtDateOnly(a.performed_on)}{a.serial ? ` · ${a.serial}` : ''}
+              {Number(a.open_challenges) > 0 ? ' · challenged' : ''}</span>
+            {next(a.stage, Number(a.witness_count), a.witnesses_required) && <span className="tiny" style={{ display: 'block', fontWeight: 700 }}>{next(a.stage, Number(a.witness_count), a.witnesses_required)}</span>}
+          </span>
+          <StageBadge stage={a.stage} />
+        </Link>
+      ))}
+    </section>
   )
 }
 

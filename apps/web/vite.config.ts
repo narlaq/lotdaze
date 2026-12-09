@@ -12,7 +12,8 @@ export default defineConfig(({ mode, command }) => {
     throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set as BUILD variables (Cloudflare: Settings → Build → Variables and secrets).')
   }
   return {
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  // Version + the commit Cloudflare built (Workers Builds sets WORKERS_CI_COMMIT_SHA), so tester feedback says which build it was.
+  define: { __APP_VERSION__: JSON.stringify(pkg.version + (process.env.WORKERS_CI_COMMIT_SHA ? `+${process.env.WORKERS_CI_COMMIT_SHA.slice(0, 7)}` : '')) },
   plugins: [
     react(),
     VitePWA({
