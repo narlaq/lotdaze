@@ -1832,6 +1832,59 @@ SELECT pg_temp.expect_error('…and the database says why',
     $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N042', now() - interval '2 days')$q$, 'already vouched');
 
 -- =============================================================================
+-- 35. DELETING A CANCELED EVENT (033)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Oops Duplicate', now() + interval '3 days', 'Portage, MI', p_visibility => 'public');
+RESET ROLE; CREATE TEMP TABLE dup AS SELECT event_id FROM event WHERE title = 'Oops Duplicate';
+GRANT SELECT ON dup TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM dup), 'going');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_event_role((SELECT event_id FROM dup), 'bree636', 'lot_lead');
+SELECT pg_temp.expect_error('cancel first, so guests get the note',
+    $q$SELECT fn_delete_event((SELECT event_id FROM dup))$q$, 'Cancel the event first');
+SELECT FROM fn_post_event_update((SELECT event_id FROM dup), 'Posted it twice, sorry', 'canceled');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('a guest still sees the canceled event and its chat before it''s deleted',
+    (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM vw_my_conversations WHERE event_id = (SELECT event_id FROM dup)), '1/1');
+SELECT pg_temp.expect_error('guests can''t delete it',
+    $q$SELECT fn_delete_event((SELECT event_id FROM dup))$q$, 'Only the event''s hosts');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('the canceled event sits on the host''s hosting list until it''s deleted',
+    (SELECT count(*) FROM vw_my_hosted_events WHERE event_id = (SELECT event_id FROM dup)), 1::bigint);
+SELECT fn_delete_event((SELECT event_id FROM dup));
+SELECT pg_temp.expect('deleted: gone for the host too — event, hosting list',
+    (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM vw_my_hosted_events WHERE event_id = (SELECT event_id FROM dup)), '0/0');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('…and for guests: the event, its chat, and the alert about the job',
+    (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM vw_my_conversations WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM notification WHERE payload ->> 'event_id' = (SELECT event_id::text FROM dup)), '0/0/0');
+RESET ROLE;
+SELECT pg_temp.expect('nothing is erased: the row stays, with who deleted it',
+    (SELECT (deleted_at IS NOT NULL) || '/' || (deleted_by = (SELECT rider_id FROM ids WHERE handle = 'ace_wheelies')) FROM event WHERE event_id = (SELECT event_id FROM dup)),
+    'true/true');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('deleting twice says it''s gone',
+    $q$SELECT fn_delete_event((SELECT event_id FROM dup))$q$, 'Event not found');
+SELECT FROM fn_create_event('LOT_DAY', 'Spam Lot Day', now() + interval '3 days', 'Portage, MI', p_visibility => 'public');
+SELECT FROM fn_post_event_update((SELECT event_id FROM event WHERE title = 'Spam Lot Day'), 'nvm', 'canceled');
+RESET ROLE; CREATE TEMP TABLE spam AS SELECT event_id FROM event WHERE title = 'Spam Lot Day';
+GRANT SELECT ON spam TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('an app admin deleting someone else''s event says why',
+    $q$SELECT fn_delete_event((SELECT event_id FROM spam))$q$, 'Say why');
+SELECT fn_delete_event((SELECT event_id FROM spam), 'Report: spam event');
+RESET ROLE;
+SELECT pg_temp.expect('the admin''s reason is kept',
+    (SELECT delete_reason FROM event WHERE event_id = (SELECT event_id FROM spam)), 'Report: spam event');
+SET ROLE authenticated;
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

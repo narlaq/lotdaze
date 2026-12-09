@@ -1,4 +1,5 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon, LockIcon, NavIcon, PinIcon } from '../components/Icons'
 import { Avatar } from '../components/Avatar'
 import { Invites } from '../components/Invites'
@@ -6,7 +7,8 @@ import { RouteCard } from '../components/Route'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
 import { ReportButton } from '../components/Report'
-import { jobLabel, useAttendees, useCheckIn, useEvent, useEventDetails, useEventTypes, useEventUpdates, useMe, useMyCheckIn, useViewAs, type Audience } from '../lib/api'
+import { TwoTap } from '../components/Pbs'
+import { jobLabel, useDeleteEvent, useMyStaff, useAttendees, useCheckIn, useEvent, useEventDetails, useEventTypes, useEventUpdates, useMe, useMyCheckIn, useViewAs, type Audience } from '../lib/api'
 import { showDetail } from '../lib/eventKinds'
 import { errText, fmtDayTime, fmtTime, fromNow } from '../lib/format'
 import { detectPlatform, navigateUrl, wazeUrl } from '../lib/location'
@@ -235,6 +237,7 @@ export function EventPage() {
 
       {inChat && !as && <Link to={`/e/${id}/chat`} className="btn ink block"><ChatIcon size={18} />Event chat</Link>}
       {!isHost && !as && <ReportButton kind="event" id={id} what="this event" />}
+      {!isHost && !as && card.status === 'canceled' && <AdminDeleteEvent eventId={id} />}
     </main>
   )
 }
@@ -256,5 +259,23 @@ function CheckIn({ eventId, startsAt, endsAt }: { eventId: string; startsAt: str
       <span className="tiny muted">It goes into the host’s turnout count — part of the record that shows lot days are done right.</span>
       {check.error && <p className="error" role="alert">{errText(check.error)}</p>}
     </div>
+  )
+}
+
+/** App admins: delete someone else's canceled event (spam, a mess left behind). Needs a reason; logged. */
+function AdminDeleteEvent({ eventId }: { eventId: string }) {
+  const staff = useMyStaff().data
+  const del = useDeleteEvent()
+  const nav = useNavigate()
+  const [why, setWhy] = useState('')
+  if (!staff?.platform.includes('app_admin')) return null
+  return (
+    <section className="card stack" aria-label="Admin" style={{ borderStyle: 'dashed', borderColor: 'var(--stop)' }}>
+      <b>Admin: delete this canceled event</b>
+      <input className="input" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} placeholder="Why (required — e.g. report, spam)" aria-label="Reason" />
+      {del.error && <p className="error" role="alert" style={{ margin: 0 }}>{errText(del.error)}</p>}
+      <TwoTap className="btn stop" label="Delete for everyone" armed="Tap again to delete it" disabled={!why.trim() || del.isPending}
+        onConfirm={() => del.mutate({ eventId, reason: why.trim() }, { onSuccess: () => nav('/', { replace: true }) })} />
+    </section>
   )
 }

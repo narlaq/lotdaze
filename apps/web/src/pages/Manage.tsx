@@ -2,14 +2,15 @@
 // view-as, cancel, check-ins and the after-event report once the event has started.
 // Everything here is read from views the host is allowed to see; every change goes through a fn_*.
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon, ChatIcon } from '../components/Icons'
 import { EventReportCard } from '../components/EventReport'
 import { JobsCard, OfficialsCard, TurnoutCard } from '../components/EventHostTools'
 import { Invites } from '../components/Invites'
+import { TwoTap } from '../components/Pbs'
 import { RouteEditor } from '../components/Route'
 import { Title, TypeSticker } from '../components/Street'
-import { useEvent, useEventTypes, useEventUpdates, useHostedEvent, usePostEventUpdate } from '../lib/api'
+import { useDeleteEvent, useEvent, useEventTypes, useEventUpdates, useHostedEvent, usePostEventUpdate } from '../lib/api'
 import { errText, fmtDayTime, fromNow } from '../lib/format'
 import { hasPermission } from '../lib/permission'
 
@@ -172,6 +173,7 @@ export function Manage() {
       <Link to={`/e/${id}/chat`} className="btn block"><ChatIcon size={18} />Event chat</Link>
 
       {editable && !cancelOpen && <button className="link-btn" style={{ color: 'var(--stop)' }} onClick={() => setCancelOpen(true)}>Cancel this event…</button>}
+      {canceled && <DeleteEvent eventId={id} />}
       {cancelOpen && (
         <section className="card stack" aria-label="Cancel event" style={{ borderColor: 'var(--stop)' }}>
           <b>Cancel the event?</b>
@@ -184,5 +186,21 @@ export function Manage() {
         </section>
       )}
     </main>
+  )
+}
+
+/** A canceled event can be deleted, so it stops sitting on Hosting (a duplicate, a double post when the app hung). */
+function DeleteEvent({ eventId }: { eventId: string }) {
+  const del = useDeleteEvent()
+  const nav = useNavigate()
+  return (
+    <section className="card stack" aria-label="Delete event" style={{ borderStyle: 'dashed' }}>
+      <b>Delete it?</b>
+      <span className="small muted">It disappears for everyone — your Hosting list, guests’ lists, links — and its chat closes. Guests already got
+        the canceled note. Use it for duplicates and mistakes.</span>
+      {del.error && <p className="error" role="alert" style={{ margin: 0 }}>{errText(del.error)}</p>}
+      <TwoTap className="btn stop" label="Delete this event" armed="Tap again to delete it" disabled={del.isPending}
+        onConfirm={() => del.mutate({ eventId }, { onSuccess: () => nav('/hosting', { replace: true }) })} />
+    </section>
   )
 }

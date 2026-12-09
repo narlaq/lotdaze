@@ -1308,3 +1308,14 @@ export const useAddressSearch = (q: string, near?: { lat: number; lng: number } 
       return body
     }
   })
+
+/** Delete a canceled event: hosts, or an app admin (with a reason). It disappears for everyone, hosts too;
+ *  its chat closes. Kept in the database for the record (fn_delete_event, 033). */
+export function useDeleteEvent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; reason?: string }) =>
+      ok(await supabase.rpc('fn_delete_event', { p_event: v.eventId, p_reason: v.reason || undefined })),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['hosted'] }); qc.invalidateQueries({ queryKey: ['near'] }); qc.invalidateQueries({ queryKey: ['conversations'] }) }
+  })
+}
