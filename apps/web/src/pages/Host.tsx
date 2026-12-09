@@ -6,7 +6,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
 import { EventForm, blankEvent, type EventFormValues } from '../components/EventForm'
 import { Title } from '../components/Street'
-import { useCreateEvent, useMe, useSaveSpot } from '../lib/api'
+import { useCreateEvent, useMe, useSaveSpot, useSetEventDetails } from '../lib/api'
 import { fromLocalInput } from '../lib/format'
 
 export function Host() {
@@ -14,6 +14,7 @@ export function Host() {
   const { data: me } = useMe()
   const create = useCreateEvent()
   const saveSpot = useSaveSpot()
+  const setDetails = useSetEventDetails()
   const homeLabel = me?.home ? `${me.home.name}, ${me.home.state}` : ''
 
   // "Save this spot" first (so the event links to it), then post.
@@ -33,8 +34,16 @@ export function Host() {
       capacity: f.capacity ? Number(f.capacity) : undefined, placeName: f.placeName.trim() || (f.pin ? 'Spot' : undefined),
       address: f.address, meetNotes: f.meetNotes, lat: f.pin?.lat, lng: f.pin?.lng, spotId
     }, {
-      // Invite-only events open straight onto the invite box — nobody can see it until you add people.
-      onSuccess: (e) => nav(`/e/${e.event_id}/manage${f.visibility === 'invite_only' ? '?invite=1' : ''}`, { replace: true })
+      // Then the kind's own details (checked on the form already; if the database still says no, the
+      // event exists, so open it in Edit to fix them). Invite-only events open onto the invite box.
+      onSuccess: async (e) => {
+        const details = Object.fromEntries(Object.entries(f.details).filter(([, v]) => v.trim()))
+        if (Object.keys(details).length) {
+          const okDetails = await setDetails.mutateAsync({ eventId: e.event_id, details }).then(() => true, () => false)
+          if (!okDetails) return nav(`/e/${e.event_id}/edit`, { replace: true })
+        }
+        nav(`/e/${e.event_id}/manage${f.visibility === 'invite_only' ? '?invite=1' : ''}`, { replace: true })
+      }
     })
   }
 
@@ -43,7 +52,7 @@ export function Host() {
       <Link to="/" className="row" style={{ textDecoration: 'none', fontWeight: 700, minHeight: 44 }}><BackIcon size={18} />Home</Link>
       <Title size="lg">Host something</Title>
       <EventForm mode="create" initial={blankEvent()} homeLabel={homeLabel} myHandle={me?.handle}
-        pending={create.isPending || saveSpot.isPending} error={saveSpot.error ?? create.error}
+        pending={create.isPending || saveSpot.isPending || setDetails.isPending} error={saveSpot.error ?? create.error}
         submitLabel={(f) => (f.visibility === 'invite_only' ? 'Post it, then invite' : 'Post it')}
         onSubmit={post} />
     </main>

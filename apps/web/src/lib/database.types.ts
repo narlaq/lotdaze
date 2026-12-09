@@ -629,6 +629,62 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     }
                   ]
+                },"event_detail": {
+                  Row: {
+                    "event_id": string,"key": string,"updated_at": string,"value": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "event_id": string,"key": string,"updated_at"?: string,"value": string
+                  }
+                  Update: {
+                    "event_id"?: string,"key"?: string,"updated_at"?: string,"value"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_event_card"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_event_decorum"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_event_turnout"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_hosted_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_stats_events"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "event_detail_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "vw_upcoming_events"
+      referencedColumns: ["event_id"]
+    }
+                  ]
                 },"event_invite": {
                   Row: {
                     "created_at": string,"event_id": string,"event_invite_id": string,"invited_by": string,"invited_org_id": string | null,"invited_rider_id": string | null,"status": Database["public"]['Enums']["invite_status"]
@@ -1171,17 +1227,37 @@ isOneToOne: false
                   ]
                 },"event_type": {
                   Row: {
-                    "code": string,"event_type_id": number,"is_moving": boolean,"name": string,"sort_order": number
+                    "blurb": string | null,"code": string,"default_house_rules": string | null,"end_label": string,"event_type_id": number,"is_moving": boolean,"jobs": (string)[],"name": string,"officials": string,"place_hint": string | null,"place_label": string,"sort_order": number,"spot_rules": string,"start_label": string,"uses_capacity": boolean,"uses_lot_permission": boolean,"uses_route": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"event_type_id"?: never,"is_moving"?: boolean,"name": string,"sort_order"?: number
+                    "blurb"?: string | null,"code": string,"default_house_rules"?: string | null,"end_label"?: string,"event_type_id"?: never,"is_moving"?: boolean,"jobs"?: (string)[],"name": string,"officials"?: string,"place_hint"?: string | null,"place_label"?: string,"sort_order"?: number,"spot_rules"?: string,"start_label"?: string,"uses_capacity"?: boolean,"uses_lot_permission"?: boolean,"uses_route"?: boolean
                   }
                   Update: {
-                    "code"?: string,"event_type_id"?: never,"is_moving"?: boolean,"name"?: string,"sort_order"?: number
+                    "blurb"?: string | null,"code"?: string,"default_house_rules"?: string | null,"end_label"?: string,"event_type_id"?: never,"is_moving"?: boolean,"jobs"?: (string)[],"name"?: string,"officials"?: string,"place_hint"?: string | null,"place_label"?: string,"sort_order"?: number,"spot_rules"?: string,"start_label"?: string,"uses_capacity"?: boolean,"uses_lot_permission"?: boolean,"uses_route"?: boolean
                   }
                   Relationships: [
                     
+                  ]
+                },"event_type_detail": {
+                  Row: {
+                    "event_type_id": number,"follows_spot": boolean,"hint": string | null,"is_required": boolean,"key": string,"kind": string,"label": string,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "event_type_id": number,"follows_spot"?: boolean,"hint"?: string | null,"is_required"?: boolean,"key": string,"kind": string,"label": string,"sort_order"?: number
+                  }
+                  Update: {
+                    "event_type_id"?: number,"follows_spot"?: boolean,"hint"?: string | null,"is_required"?: boolean,"key"?: string,"kind"?: string,"label"?: string,"sort_order"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "event_type_detail_event_type_id_fkey"
+      columns: ["event_type_id"]
+isOneToOne: false
+      referencedRelation: "event_type"
+      referencedColumns: ["event_type_id"]
+    }
                   ]
                 },"event_update": {
                   Row: {
@@ -2784,6 +2860,11 @@ isOneToOne: false
 "fn_delete_spot_permission":
 { Args: { "p_permission": string,"p_reason": string }; Returns: undefined
                            },
+"fn_event_details":
+{ Args: { "p_event": string }; Returns: {
+              "key": string,"kind": string,"label": string,"sort_order": number,"value": string
+            }[]
+                           },
 "fn_event_view_as":
 { Args: { "p_at"?: string,"p_audience": string,"p_event": string }; Returns: Json
                            },
@@ -3310,6 +3391,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_set_event_details":
+{ Args: { "p_details": Json,"p_event": string }; Returns: undefined
+                           },
 "fn_set_event_role":
 { Args: { "p_assign"?: boolean,"p_event": string,"p_handle": string,"p_role": string }; Returns: undefined
                            },

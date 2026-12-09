@@ -77,6 +77,8 @@ city-level area only — no legal names, emails, phones, addresses. Keep it that
 
 ## Tunable rules
 All live in `app_setting` (app) and `pbs.setting` (Proper BoltStack) — table in docs/concept.md.
+What each kind of event asks for lives in `event_type` and `event_type_detail` (031); the app reads them, so a
+label, a job list or a new detail field is a data change, not a code change.
 Change them with an UPDATE in a new migration.
 
 ## Running tests locally
@@ -131,7 +133,12 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   `fn_moderator_read_chat` (audited), closing a report needs a note, tester `feedback` table (own + app_admin
   read; `fn_send_feedback` 20/day, `fn_feedback_list`, `fn_review_feedback` → `feedback_update` alert).
   030: event jobs only for riders going (trigger) + `fn_set_event_role` by handle (`event_role` alert).
-  Scenario test: 383 checks.
+  031: each kind of event asks for what fits it — settings on `event_type` (start/end/place labels, spot_rules
+  hidden/open/none, uses_lot_permission, uses_route, uses_capacity, officials off/optional/shown, jobs incl. corker,
+  default house rules, blurb); Charity Ride = "Charity / Memorial Ride"; type-specific fields in `event_type_detail`,
+  answers in `event_detail` (write `fn_set_event_details`, read `fn_event_details`, which hides `follows_spot` fields
+  until the rider can see the spot); lot-permission badge and public numbers skip kinds without lot permission.
+  Scenario test: 398 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).

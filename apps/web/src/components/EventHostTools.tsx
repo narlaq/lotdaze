@@ -24,18 +24,18 @@ export function TurnoutCard({ eventId }: { eventId: string }) {
   )
 }
 
-export function JobsCard({ eventId }: { eventId: string }) {
+export function JobsCard({ eventId, jobs }: { eventId: string; jobs: string[] }) {
   const ev = useEvent(eventId)
   const people = useAttendees(eventId)
   const set = useSetEventRole()
   const [handle, setHandle] = useState('')
-  const [role, setRole] = useState<string>('road_captain')
+  const [role, setRole] = useState<string>(jobs[0] ?? '')
   const roles = (ev.data?.decorum?.roles ?? []) as { role: string; handle: string }[]
   const going = (people.data ?? []).filter((p) => p.response === 'going')
   return (
     <section className="card stack" aria-label="Jobs">
       <b>Jobs</b>
-      <span className="small muted">Road captain, sweep, marshal… Riders who are going can get a job; it shows on the event page.</span>
+      <span className="small muted">{jobs.map(jobLabel).join(', ')}. Riders who are going can get a job; it shows on the event page.</span>
       {roles.map((r) => (
         <div key={`${r.role}-${r.handle}`} className="row small">
           <span className="badge">{jobLabel(r.role)}</span><b className="grow">@{r.handle}</b>
@@ -49,7 +49,7 @@ export function JobsCard({ eventId }: { eventId: string }) {
             {going.map((p) => <option key={p.rider_id} value={p.handle ?? ''}>@{p.handle}</option>)}
           </select>
           <select className="input" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Job" style={{ width: 150 }}>
-            {EVENT_JOBS.map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
+            {EVENT_JOBS.filter((j) => jobs.includes(j.value)).map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
           </select>
         </div>
         {set.error && <p className="error" role="alert">{errText(set.error)}</p>}
@@ -65,10 +65,13 @@ type Form = Omit<Coordination, 'event_id' | 'recorded_by' | 'created_at' | 'upda
 const EMPTY: Form = { agency_name: '', agency_kind: 'police', contact_name: null, contact_info: null, contacted_on: '', method: 'in_person',
                       permit_number: null, escort_provided: false, outcome_notes: null }
 
-export function OfficialsCard({ eventId }: { eventId: string }) {
+/** mode comes from the kind of event: shown (rides, shows) = the card; optional (lot days) = a link
+ *  until there's a record; off = nothing unless a record already exists. */
+export function OfficialsCard({ eventId, mode }: { eventId: string; mode: 'off' | 'optional' | 'shown' }) {
   const q = useCoordination(eventId)
   const save = useSaveCoordination()
   const [edit, setEdit] = useState(false)
+  const [opened, setOpened] = useState(false)
   const [f, setF] = useState<Form>({ ...EMPTY, contacted_on: todayLocal() })
   const row = q.data
   useEffect(() => {
@@ -76,6 +79,12 @@ export function OfficialsCard({ eventId }: { eventId: string }) {
       contacted_on: row.contacted_on, method: row.method, permit_number: row.permit_number, escort_provided: row.escort_provided, outcome_notes: row.outcome_notes })
   }, [row])
   const put = (k: keyof Form, v: string | boolean | null) => setF({ ...f, [k]: v })
+
+  if (!row && !edit && (mode === 'off' || (mode === 'optional' && !opened))) {
+    if (mode === 'off' || q.isLoading) return null
+    return <button type="button" className="link-btn small" style={{ alignSelf: 'flex-start' }} onClick={() => { setOpened(true); setEdit(true) }}>
+      Talked to the police or the city about this one? Record it</button>
+  }
 
   if (!edit) return (
     <section className="card stack" aria-label="Officials">

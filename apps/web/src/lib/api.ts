@@ -331,11 +331,38 @@ export function useRevokeInvite() {
   })
 }
 
+/** The kinds of event, with what each one asks for (labels, spot rules, lot permission, route, jobs…; 031). */
 export function useEventTypes() {
   return useQuery({
     queryKey: ['event_types'],
     staleTime: Infinity,
     queryFn: async () => ok(await supabase.from('event_type').select('*').order('sort_order'))
+  })
+}
+export type EventType = Tables<'event_type'>
+
+/** The extra fields each kind of event asks for (who a memorial ride is for, track fee, …). */
+export function useTypeDetails() {
+  return useQuery({
+    queryKey: ['event_type_details'],
+    staleTime: Infinity,
+    queryFn: async () => ok(await supabase.from('event_type_detail').select('*').order('sort_order'))
+  })
+}
+export type TypeDetail = Tables<'event_type_detail'>
+
+/** An event's answers to those fields. A detail that gives away a location (a ride's destination)
+ *  only comes back to riders who can see the spot (fn_event_details). */
+export const useEventDetails = (eventId: string) =>
+  useQuery({ queryKey: ['event-details', eventId], queryFn: async () => ok(await supabase.rpc('fn_event_details', { p_event: eventId })) })
+
+/** Save an event's details — the whole set; anything left out is cleared. The database checks each field. */
+export function useSetEventDetails() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; details: Record<string, string> }) =>
+      ok(await supabase.rpc('fn_set_event_details', { p_event: v.eventId, p_details: v.details })),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['event-details', v.eventId] })
   })
 }
 
@@ -1150,9 +1177,11 @@ export function useSaveCoordination() {
   })
 }
 
+/** Every job there is. Which ones a host can hand out depends on the kind of event (event_type.jobs). */
 export const EVENT_JOBS = [
-  { value: 'road_captain', label: 'Road captain' }, { value: 'sweep', label: 'Sweep' }, { value: 'marshal', label: 'Marshal' },
-  { value: 'lot_lead', label: 'Lot lead' }, { value: 'medic', label: 'Medic' }, { value: 'photographer', label: 'Photographer' }
+  { value: 'road_captain', label: 'Road captain' }, { value: 'sweep', label: 'Sweep' }, { value: 'corker', label: 'Corker' },
+  { value: 'marshal', label: 'Marshal' }, { value: 'lot_lead', label: 'Lot lead' }, { value: 'medic', label: 'Medic' },
+  { value: 'photographer', label: 'Photographer' }
 ] as const
 export const jobLabel = (v: string) => EVENT_JOBS.find((j) => j.value === v)?.label ?? v
 

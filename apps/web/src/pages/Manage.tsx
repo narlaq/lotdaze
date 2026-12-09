@@ -44,7 +44,8 @@ export function Manage() {
   const vis = VIS[h.visibility ?? 'invite_only']
   const started = new Date(h.starts_at!) <= now
   const canReport = started && !['canceled', 'postponed', 'draft'].includes(h.status ?? '')
-  const moving = !!types.data?.find((t) => t.code === h.event_type_code)?.is_moving
+  const evType = types.data?.find((t) => t.code === h.event_type_code)
+  const moving = !!evType?.is_moving
 
   // The countdown. Each step: when, and whether it's behind us.
   const spotWhen = !h.place_name ? null
@@ -56,8 +57,8 @@ export function Manage() {
       note: !h.place_name ? 'Add it any time — Edit details.'
         : h.location_requires_rsvp ? (spotWhen ? '…to riders who RSVP’d going or maybe' : 'Shown to riders once they RSVP going or maybe')
         : spotWhen ? '…to everyone who can see the event' : 'Visible to everyone who can see the event' },
-    { label: 'Roll out', at: h.starts_at },
-    { label: 'Wraps', at: ends }
+    { label: evType?.start_label ?? 'Starts', at: h.starts_at },
+    { label: evType?.end_label ?? 'Ends', at: ends }
   ]
 
   // What a good host checks before the day.
@@ -66,9 +67,9 @@ export function Manage() {
     { ok: h.visibility !== 'invite_only' || Number(h.invite_count) > 0, text: h.visibility === 'invite_only' ? `${h.invite_count ?? 0} invited` : 'People can find it',
       hint: 'Invite-only: nobody sees it until you invite them.' },
     { ok: !!h.house_rules?.trim(), text: 'House rules set', hint: 'Everyone acknowledges them when they RSVP.' },
-    { ok: hasPermission(decorum?.permission_status),
+    ...(evType?.uses_lot_permission === false ? [] : [{ ok: hasPermission(decorum?.permission_status),
       text: decorum?.permission_status === 'confirmed_verbal' ? 'Verbal OK on file (get it in writing if you can)' : 'Lot permission on file',
-      hint: 'Optional, but the owner’s OK keeps lots open for everyone. Pick a saved spot with permission on file (Me → My spots).' }
+      hint: 'Optional, but the owner’s OK keeps lots open for everyone. Pick a saved spot with permission on file (Me → My spots).' }])
   ]
 
   const sendNote = () => post.mutate({ eventId: id, body: note.trim(), kind }, { onSuccess: () => setNote('') })
@@ -137,9 +138,9 @@ export function Manage() {
 
       {editable && <Invites eventId={id} isHost visibility={h.visibility} startOpen={params.get('invite') === '1'} />}
 
-      {editable && <RouteEditor eventId={id} />}
-      {!canceled && <JobsCard eventId={id} />}
-      {!canceled && <OfficialsCard eventId={id} />}
+      {editable && evType?.uses_route && <RouteEditor eventId={id} />}
+      {!canceled && (evType?.jobs ?? []).length > 0 && <JobsCard eventId={id} jobs={evType!.jobs} />}
+      {!canceled && evType && <OfficialsCard eventId={id} mode={evType.officials as 'off' | 'optional' | 'shown'} />}
 
       <section className="card stack" aria-label="Updates">
         <b>Updates</b>
