@@ -6,7 +6,7 @@ import { Choices } from '../components/Choices'
 import { BackIcon } from '../components/Icons'
 import { PlacePicker } from '../components/PlacePicker'
 import { Title } from '../components/Street'
-import { useOrg, useOrgAction, useUpdateOrg, type OrgPatch } from '../lib/api'
+import { useOrg, useOrgAction, useUpdateOrg, type OrgPatch, useOrgStatsSharing, useSetOrgStatsSharing } from '../lib/api'
 import { errText } from '../lib/format'
 import { JOIN_POLICIES, ORG_TYPES, type OrgType } from '../lib/orgTypes'
 
@@ -60,6 +60,8 @@ export function CrewEdit() {
       {save.error && <p className="error" role="alert">{errText(save.error)}</p>}
       <button className="btn paint block" disabled={save.isPending || (f.name ?? '').trim().length < 3} onClick={submit}>Save</button>
 
+      <CrewStatsSharing orgId={o.org_id!} />
+
       {o.my_role === 'owner' && (
         <section className="stack" style={{ marginTop: 12 }}>
           {!closing
@@ -77,5 +79,21 @@ export function CrewEdit() {
         </section>
       )}
     </main>
+  )
+}
+
+/** Count the crew's events in the public proving-ground totals (headcounts only). Saves on tap (fn_set_org_stats_sharing). */
+function CrewStatsSharing({ orgId }: { orgId: string }) {
+  const share = useOrgStatsSharing(orgId)
+  const set = useSetOrgStatsSharing()
+  return (
+    <section className="card row">
+      <span className="grow"><b>Count crew events in public totals</b>
+        <span className="tiny muted" style={{ display: 'block' }}>Headcounts and how events went — never names or spots. Helps make the case for lot days.
+          Saves as soon as you tap.</span>
+        {set.error && <span className="tiny error" style={{ display: 'block' }}>{errText(set.error)}</span>}</span>
+      <input type="checkbox" role="switch" aria-label="Count crew events in public totals" checked={share.data ?? true} disabled={share.isLoading || set.isPending}
+        style={{ width: 24, height: 24, accentColor: 'var(--go)' }} onChange={(e) => set.mutate({ orgId, share: e.target.checked })} />
+    </section>
   )
 }

@@ -5,7 +5,8 @@ import { Invites } from '../components/Invites'
 import { RouteCard } from '../components/Route'
 import { RsvpControl } from '../components/Rsvp'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
-import { useAttendees, useEvent, useEventUpdates, useViewAs, type Audience } from '../lib/api'
+import { ReportButton } from '../components/Report'
+import { jobLabel, useAttendees, useCheckIn, useEvent, useEventUpdates, useMe, useMyCheckIn, useViewAs, type Audience } from '../lib/api'
 import { errText, fmtDayTime, fmtTime, fromNow } from '../lib/format'
 import { detectPlatform, navigateUrl, wazeUrl } from '../lib/location'
 import { permissionBadge } from '../lib/permission'
@@ -188,6 +189,18 @@ export function EventPage() {
 
       <RsvpControl eventId={id} current={card.my_response} houseRules={card.house_rules}
         acknowledged={decorum?.i_acknowledged_rules} disabled={card.status === 'canceled' || !!as} />
+      {!as && card.status !== 'canceled' && <CheckIn eventId={id} startsAt={card.starts_at!} endsAt={card.ends_at} />}
+
+      {Array.isArray(decorum?.roles) && decorum.roles.length > 0 && (
+        <section className="card stack small" aria-label="Who's doing what">
+          <b>Who’s doing what</b>
+          {(decorum.roles as { role: string; handle: string }[]).map((r) => (
+            <div key={`${r.role}-${r.handle}`} className="row" style={{ gap: 8 }}>
+              <span className="badge">{jobLabel(r.role)}</span><Link to={`/r/${r.handle}`} style={{ fontWeight: 800 }}>@{r.handle}</Link>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section aria-label="Who's going">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -204,6 +217,27 @@ export function EventPage() {
       </section>
 
       {inChat && !as && <Link to={`/e/${id}/chat`} className="btn ink block"><ChatIcon size={18} />Event chat</Link>}
+      {!isHost && !as && <ReportButton kind="event" id={id} what="this event" />}
     </main>
+  )
+}
+
+/** "I'm here" — opens 2 hours before the start, closes 12 hours after the end. Counts toward the event's
+ *  turnout (hosts see going / checked in / walk-ins / no-shows) and the public proving-ground totals. */
+function CheckIn({ eventId, startsAt, endsAt }: { eventId: string; startsAt: string; endsAt?: string | null }) {
+  const { data: me } = useMe()
+  const mine = useMyCheckIn(eventId, me?.rider_id)
+  const check = useCheckIn()
+  const now = Date.now()
+  const opens = new Date(startsAt).getTime() - 2 * 3600_000
+  const closes = new Date(endsAt ?? startsAt).getTime() + 12 * 3600_000
+  if (mine.data) return <p className="small" style={{ margin: 0, color: 'var(--go)', fontWeight: 800 }}>✓ You checked in {fmtTime(mine.data.checked_in_at)}</p>
+  if (now < opens || now > closes) return null
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      <button className="btn ink block" disabled={check.isPending} onClick={() => check.mutate(eventId)}>I’m here — check in</button>
+      <span className="tiny muted">It goes into the host’s turnout count — part of the record that shows lot days are done right.</span>
+      {check.error && <p className="error" role="alert">{errText(check.error)}</p>}
+    </div>
   )
 }

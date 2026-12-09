@@ -2,10 +2,11 @@
 // permission records, shares it, picks crew hosts and archives it. Anyone it's shared with sees the
 // status and can give it back. Every action is a database function (022_lot_permissions.sql).
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { TwoTap } from '../components/Pbs'
 import { BackIcon } from '../components/Icons'
 import { EmptyState, Title } from '../components/Street'
-import { useOrgRoster, useSaveSpot, useSpot, useSpotAction, type PermissionInput, type SpotPermission } from '../lib/api'
+import { useAdminDeleteSpot, useMyStaff, useOrgRoster, useSaveSpot, useSpot, useSpotAction, type PermissionInput, type SpotPermission } from '../lib/api'
 import { errText } from '../lib/format'
 import { PERMISSION_TYPES, SPOT_KINDS, daysUntil, permissionBadge, permissionTypeLabel, spotKindLabel } from '../lib/permission'
 
@@ -142,6 +143,7 @@ export function SpotPage() {
           <p className="tiny muted" style={{ margin: 0 }}>Deleting a spot or a record outright is for platform admins (mistakes, abuse) — archive or revoke instead.</p>
         </>
       )}
+      <AdminSpotTools spotId={id} records={records} />
     </main>
   )
 }
@@ -272,6 +274,30 @@ function EditSpot({ spotId, s, onDone }: {
           onClick={() => save.mutate({ spotId, name: f.name.trim(), kind: f.kind, address: f.address.trim(), notes: f.notes.trim(),
             lat: f.pin?.lat ?? null, lng: f.pin?.lng ?? null }, { onSuccess: onDone })}>Save</button>
       </div>
+    </section>
+  )
+}
+
+/** Platform admins only: delete a spot or one permission record outright (mistakes, abuse). Logged with the reason. */
+function AdminSpotTools({ spotId, records }: { spotId: string; records: SpotPermission[] }) {
+  const staff = useMyStaff().data
+  const del = useAdminDeleteSpot()
+  const nav = useNavigate()
+  const [why, setWhy] = useState('')
+  if (!staff?.platform.includes('app_admin')) return null
+  return (
+    <section className="card stack" aria-label="Admin" style={{ borderStyle: 'dashed', borderColor: 'var(--stop)' }}>
+      <b>Admin: delete</b>
+      <span className="small muted">For mistakes and abuse only. It’s gone for everyone, events lose the link, and the reason is logged.</span>
+      <input className="input" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (required, e.g. report id)" aria-label="Reason" />
+      {records.map((r) => (
+        <button key={r.spot_permission_id} className="btn sm" disabled={!why.trim() || del.isPending}
+          onClick={() => del.mutate({ permissionId: r.spot_permission_id, reason: why.trim() })}>
+          Delete record: {permissionTypeLabel(r.permission_type)}{r.granted_on ? ` (${r.granted_on})` : ''}</button>
+      ))}
+      <TwoTap className="btn stop" label="Delete this spot" armed="Tap again: delete for everyone" disabled={!why.trim() || del.isPending}
+        onConfirm={() => del.mutate({ spotId, reason: why.trim() }, { onSuccess: () => nav('/me/spots', { replace: true }) })} />
+      {del.error && <p className="error" role="alert">{errText(del.error)}</p>}
     </section>
   )
 }
