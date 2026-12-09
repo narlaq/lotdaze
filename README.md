@@ -259,11 +259,38 @@ WHERE
     staff.revoked_at IS NULL;
 ```
 
-Once a PBS admin exists, more stampers can be granted with `fn_pbs_grant_role` (no screen for it yet).
+Once a PBS admin exists, more stampers and PBS admins can be added **in the app**: Me → Staff → Proper
+BoltStack → Staff tab (by handle; you can't remove your own admin role there). Platform roles (app_admin,
+moderator) are SQL-Editor only.
 To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs.staff SET revoked_at = NOW() WHERE …`.
+
+## Moderation
+
+Moderators work the reports queue in the app (Me → Staff → Reports): see what was reported and why, open
+the rider/event/crew, read a reported chat (every read is written to `audit_log` with the report id),
+and close the report with what was done — the reporter sees that note. App admins also get tester
+feedback there and can delete a spot or a permission record from its spot page.
+
+Stronger actions are SQL Editor only for now:
+
+```sql
+-- Suspend a rider: they're locked out of everything (fn_me() only returns active riders).
+UPDATE public.rider
+SET status = 'suspended'
+WHERE handle = 'their_handle';
+
+-- Lift it.
+UPDATE public.rider
+SET status = 'active'
+WHERE handle = 'their_handle';
+
+-- Take an event down: cancel it the normal way as its host, or as the database owner:
+UPDATE public.event
+SET status = 'canceled'
+WHERE event_id = '<event id from the report>';
+```
 
 ## Next up
 
-- Import the real Proper BoltStack catalog from the PBS site's data file
 - Notification triggers for events (invite received, location revealed, event changed) — table exists
 - Storage buckets + rules for permission proof photos and evidence video

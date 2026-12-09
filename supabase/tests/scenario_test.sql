@@ -1481,6 +1481,312 @@ SELECT pg_temp.expect('the stack lists washers by stamping date',
 RESET ROLE; SET ROLE authenticated;
 
 -- =============================================================================
+-- 30. EARNING + STAFF SCREENS (028): share link, witness, stamp queue, challenges, moves, roles
+-- =============================================================================
+SELECT pg_temp.as_rider(:F);
+SELECT FROM fn_pbs_log_award('N002', now() - interval '1 day', p_area => 'Portage, MI', p_note => 'first time at the lot');
+CREATE TEMP TABLE n2 AS SELECT award_id FROM fn_pbs_my_awards() WHERE accomplishment_code = 'N002';
+GRANT SELECT ON n2 TO anon;
+SELECT pg_temp.expect('my list carries the number, vibe color and day',
+    (SELECT accomplishment_number || '/' || (vibe_color IS NOT NULL) || '/' || (performed_on IS NOT NULL) || '/' || stage
+     FROM fn_pbs_my_awards() WHERE accomplishment_code = 'N002'), '2/true/true/logged');
+SELECT pg_temp.expect('the holder opens their own award: mine, can''t self-witness, sees the note',
+    (SELECT is_mine || '/' || witness_block || '/' || note FROM fn_pbs_award((SELECT award_id FROM n2))),
+    'true/own/first time at the lot');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('a rider with the link but no stack is told to start one; no note for them',
+    (SELECT witness_block || '/' || COALESCE ( note, 'hidden' ) FROM fn_pbs_award((SELECT award_id FROM n2))), 'no_stack/hidden');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('a rider with a stack can witness it',
+    (SELECT COALESCE ( witness_block, 'can witness' ) FROM fn_pbs_award((SELECT award_id FROM n2))), 'can witness');
+SELECT fn_pbs_witness((SELECT award_id FROM n2), 'Saw her pull up');
+SELECT pg_temp.expect('after witnessing: already, witnessed, and the witness sees their own statement',
+    (SELECT witness_block || '/' || stage || '/' || (witnesses -> 0 ->> 'statement') FROM fn_pbs_award((SELECT award_id FROM n2))),
+    'already/witnessed/Saw her pull up');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect('other riders see who witnessed, not what they said',
+    (SELECT (witnesses -> 0 ->> 'name') || '/' || COALESCE ( witnesses -> 0 ->> 'statement', 'hidden' ) FROM fn_pbs_award((SELECT award_id FROM n2))),
+    'Dre/hidden');
+SELECT pg_temp.expect('an unknown award id returns nothing',
+    (SELECT count(*) FROM fn_pbs_award(gen_random_uuid())), 0::bigint);
+RESET ROLE; SET ROLE anon; SELECT set_config('request.jwt.claim.sub', '', false);
+SELECT pg_temp.expect_error('signed out can''t open an award',
+    $q$SELECT * FROM fn_pbs_award((SELECT award_id FROM n2))$q$, 'permission denied');
+RESET ROLE; SET ROLE authenticated;
+
+-- Stampers: the queue and the stamp form's defaults.
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('riders who aren''t stampers can''t see the queue',
+    'SELECT * FROM fn_pbs_stamp_queue()', 'Stampers only');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('the queue lists witnessed ones first, never propers or voided ones',
+    (SELECT string_agg(stage, ',') FROM fn_pbs_stamp_queue()) LIKE 'witnessed%'
+    AND NOT EXISTS (SELECT 1 FROM fn_pbs_stamp_queue() WHERE stage NOT IN ('logged', 'witnessed')), true);
+SELECT pg_temp.expect('the queue has the new one',
+    (SELECT stage FROM fn_pbs_stamp_queue() WHERE award_id = (SELECT award_id FROM n2)), 'witnessed');
+SELECT pg_temp.expect('stamp defaults: next free serial, my last initials, today',
+    (SELECT next_serial || '/' || initials || '/' || (today = (SELECT d FROM mi_today)) FROM fn_pbs_stamp_defaults()), 'PBS-0004/LR/true');
+SELECT fn_pbs_stamp((SELECT award_id FROM n2), (SELECT next_serial FROM fn_pbs_stamp_defaults()));
+SELECT pg_temp.expect('stamped with the defaults; it leaves the queue',
+    (SELECT stage || '/' || serial FROM fn_pbs_award((SELECT award_id FROM n2)))
+    || '/' || (SELECT count(*) FROM fn_pbs_stamp_queue() WHERE award_id = (SELECT award_id FROM n2)), 'proper/PBS-0004/0');
+
+-- Challenges from the washer page; admins rule.
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('a challenge says what''s wrong',
+    $q$SELECT fn_pbs_challenge_washer('pbs-0004', 'nope')$q$, '10 characters');
+SELECT FROM fn_pbs_challenge_washer('pbs-0004', 'I was there and she never rode in', 'https://example.com/proof');
+SELECT pg_temp.expect_error('one open challenge per rider per award',
+    $q$SELECT fn_pbs_challenge_washer('PBS-0004', 'Challenging again for no reason')$q$, 'already have an open');
+SELECT pg_temp.expect_error('a voided one can''t be challenged again',
+    $q$SELECT fn_pbs_challenge_washer('PBS-0001', 'Challenging a voided washer')$q$, 'already voided');
+SELECT pg_temp.expect_error('a serial that doesn''t exist',
+    $q$SELECT fn_pbs_challenge_washer('PBS-9999', 'Challenging a missing washer')$q$, 'No washer');
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('the holder was alerted: witnessed, stamped, challenged (in that order)',
+    (SELECT string_agg(kind, ',' ORDER BY created_at, kind) FROM notification
+     WHERE kind LIKE 'pbs\_%' AND payload ->> 'award_id' = (SELECT award_id::text FROM n2)), 'pbs_witnessed,pbs_stamped,pbs_challenged');
+SELECT pg_temp.expect('the alert says how far along it is',
+    (SELECT (payload ->> 'number') || '/' || (payload ->> 'serial') FROM notification WHERE kind = 'pbs_stamped'
+       AND payload ->> 'award_id' = (SELECT award_id::text FROM n2)), '2/PBS-0004');
+SELECT pg_temp.expect('the holder sees the open challenge on their list',
+    (SELECT open_challenges FROM fn_pbs_my_awards() WHERE accomplishment_code = 'N002'), 1::bigint);
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('only PBS admins see challenges',
+    'SELECT * FROM fn_pbs_challenges()', 'PBS admins only');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('admins see the open challenge with who raised it',
+    (SELECT serial || '/' || raised_by_handle || '/' || evidence_url FROM fn_pbs_challenges()),
+    'PBS-0004/cole.12oclock/https://example.com/proof');
+SELECT fn_pbs_rule_challenge((SELECT challenge_id FROM fn_pbs_challenges()), false, 'Dre confirmed it in person');
+SELECT pg_temp.expect('dismissed: off the open list, on the full list with the ruling; the washer stays valid',
+    (SELECT count(*) FROM fn_pbs_challenges()) || '/'
+    || (SELECT status || ' by ' || ruled_by_handle FROM fn_pbs_challenges(false) WHERE serial = 'PBS-0004') || '/'
+    || (SELECT status FROM fn_pbs_washer('PBS-0004')), '0/dismissed by ace_wheelies/valid');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('whoever raised it hears the ruling',
+    (SELECT (payload ->> 'outcome') || ': ' || (payload ->> 'ruling') FROM notification WHERE kind = 'pbs_challenge_ruled'),
+    'dismissed: Dre confirmed it in person');
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('…and so does the holder', (SELECT payload ->> 'side' FROM notification WHERE kind = 'pbs_challenge_ruled'
+       AND payload ->> 'award_id' = (SELECT award_id::text FROM n2)), 'holder');
+SELECT pg_temp.as_rider(:A);
+
+-- Account moves waiting on an admin.
+SELECT pg_temp.as_rider(:C);
+CREATE TEMP TABLE mig2 AS SELECT fn_pbs_request_migration((SELECT public_code FROM codes WHERE who = 'dre'),
+    'admin_review', (SELECT public_code FROM codes WHERE who = 'bree'), 'Dre got a new phone') AS id;
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('only the move-deciding role sees pending moves',
+    'SELECT * FROM fn_pbs_moves_to_decide()', 'Not allowed');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('admins see the move, the witness, and that the wait isn''t over',
+    (SELECT holder_name || '/' || from_handle || '->' || to_handle || '/' || witness_name || '/' || can_approve
+     FROM fn_pbs_moves_to_decide()), 'Dre/dre_stoppies->cole.12oclock/Bree/false');
+SELECT fn_pbs_decide_migration((SELECT id FROM mig2), false, 'Dre still has his phone');
+SELECT pg_temp.expect('a rejected move leaves the list', (SELECT count(*) FROM fn_pbs_moves_to_decide()), 0::bigint);
+
+-- Staff roles by handle.
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('only PBS admins grant roles',
+    $q$SELECT fn_pbs_set_role('dre_stoppies', 'pbs_admin')$q$, 'PBS admins only');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_set_role('@Dre_Stoppies', 'stamper');
+SELECT pg_temp.expect('granted by handle; the staff list shows who granted it',
+    (SELECT role || ' by ' || granted_by_handle FROM fn_pbs_staff_list() WHERE handle = 'dre_stoppies'), 'stamper by ace_wheelies');
+SELECT pg_temp.expect_error('no locking yourself out',
+    $q$SELECT fn_pbs_set_role('ace_wheelies', 'pbs_admin', false)$q$, 'own admin role');
+SELECT pg_temp.expect_error('roles are stamper or pbs_admin',
+    $q$SELECT fn_pbs_set_role('dre_stoppies', 'app_admin')$q$, 'stamper or pbs_admin');
+SELECT pg_temp.expect_error('handle must exist',
+    $q$SELECT fn_pbs_set_role('nobody_here', 'stamper')$q$, 'No rider');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('the new stamper sees the queue', (SELECT count(*) >= 0 FROM fn_pbs_stamp_queue()), true);
+SELECT pg_temp.as_rider(:A);
+SELECT fn_pbs_set_role('dre_stoppies', 'stamper', false);
+SELECT pg_temp.expect('revoked: off the staff list', (SELECT count(*) FROM fn_pbs_staff_list() WHERE handle = 'dre_stoppies'), 0::bigint);
+RESET ROLE;
+SELECT pg_temp.expect('no PBS function is executable by PUBLIC any more',
+    (SELECT count(*) FROM pg_proc, aclexplode(proacl) acl
+     WHERE proname LIKE 'fn\_pbs\_%' AND pronamespace = 'public'::regnamespace AND acl.grantee = 0), 0::bigint);
+SET ROLE authenticated;
+
+-- =============================================================================
+-- 31. REPORTS, MODERATION, FEEDBACK (029)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('my staff roles: only mine, both kinds',
+    (SELECT fn_my_staff()::text), '{"pbs": ["pbs_admin"], "platform": []}');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('a moderator learns they''re a moderator', (SELECT fn_my_staff() ->> 'platform'), '["moderator"]');
+
+SELECT pg_temp.as_rider(:C);
+CREATE TEMP TABLE rep AS SELECT (fn_report('rider', (SELECT rider_id FROM ids WHERE handle = 'bree636'), 'harassment', '  keeps DMing me  ')).report_id;
+GRANT SELECT ON rep TO authenticated;
+SELECT pg_temp.expect('reporting the same rider again while it''s open returns the same report',
+    (fn_report('rider', (SELECT rider_id FROM ids WHERE handle = 'bree636'), 'harassment')).report_id, (SELECT report_id FROM rep));
+SELECT pg_temp.expect_error('no reporting yourself',
+    $q$SELECT fn_report('rider', fn_me(), 'spam')$q$, 'yourself');
+SELECT pg_temp.expect_error('the target has to exist',
+    $q$SELECT fn_report('event', gen_random_uuid(), 'spam')$q$, 'Nothing to report');
+RESET ROLE;
+CREATE TEMP TABLE some_msg AS SELECT message_id FROM message WHERE kind = 'text' ORDER BY created_at LIMIT 1;
+GRANT SELECT ON some_msg TO authenticated;
+SET ROLE authenticated; SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_report('message', (SELECT message_id FROM some_msg), 'spam');
+SELECT pg_temp.expect_error('only moderators see the queue', 'SELECT * FROM fn_reports()', 'Moderators only');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('the queue names the target, links it, and trims the details',
+    (SELECT target_label || ' ' || target_path || ' / ' || reporter_handle || ' / ' || details FROM fn_reports() WHERE report_id = (SELECT report_id FROM rep)),
+    '@bree636 /r/bree636 / cole.12oclock / keeps DMing me');
+SELECT pg_temp.expect('a reported message points to its chat for the audited review, without the text',
+    (SELECT (conversation_id IS NOT NULL) || ' ' || (target_label LIKE 'Message from @%') FROM fn_reports() WHERE target_kind = 'message'),
+    'true true');
+SELECT pg_temp.expect('the moderator reads the chat with handles, and the read is logged',
+    (SELECT count(*) > 0 AND bool_and(sender_handle IS NOT NULL OR kind = 'system')
+     FROM fn_moderator_read_chat((SELECT conversation_id FROM fn_reports() WHERE target_kind = 'message'), 'report ' || (SELECT report_id::text FROM rep))), true);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('…and only a moderator can',
+    $q$SELECT * FROM fn_moderator_read_chat((SELECT conversation_id FROM conversation LIMIT 1), 'curious')$q$, 'Moderators only');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('closing a report says what was done',
+    $q$SELECT fn_review_report((SELECT report_id FROM rep), 'actioned', ' ')$q$, 'Say what was done');
+SELECT FROM fn_review_report((SELECT report_id FROM rep), 'actioned', 'Talked to Bree; she''ll stop');
+SELECT pg_temp.expect('closed: off the open queue, on the full list with the moderator',
+    (SELECT count(*) FROM fn_reports() WHERE report_id = (SELECT report_id FROM rep)) || '/'
+    || (SELECT status || ' by ' || reviewed_by_handle FROM fn_reports(false) WHERE report_id = (SELECT report_id FROM rep)),
+    '0/actioned by dre_stoppies');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('the reporter sees what happened to their report',
+    (SELECT status || ': ' || resolution FROM report WHERE report_id = (SELECT report_id FROM rep)), 'actioned: Talked to Bree; she''ll stop');
+
+-- Feedback from testers.
+SELECT pg_temp.expect_error('empty feedback is refused', $q$SELECT fn_send_feedback('bug', '   ')$q$, 'Write something');
+SELECT pg_temp.expect_error('feedback kinds are fixed', $q$SELECT fn_send_feedback('rant', 'hello')$q$, 'feedback_kind_check');
+CREATE TEMP TABLE fb AS SELECT fn_send_feedback('bug', 'The map button does nothing on my phone', '/e/123', 'iPhone Safari', 'abc123') AS id;
+GRANT SELECT ON fb TO authenticated;
+SELECT pg_temp.expect('a tester reads their own feedback', (SELECT kind || '/' || status || '/' || page FROM feedback), 'bug/new//e/123');
+SELECT pg_temp.expect_error('…but can''t edit it directly',
+    'UPDATE feedback SET status = ''fixed''', 'permission denied');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('other riders can''t read it', (SELECT count(*) FROM feedback), 0::bigint);
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('moderators don''t get the feedback list', 'SELECT * FROM fn_feedback_list()', 'App admins only');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect('app admins see every tester''s feedback with their handle',
+    (SELECT handle || ': ' || body FROM fn_feedback_list('new')), 'cole.12oclock: The map button does nothing on my phone');
+SELECT FROM fn_review_feedback((SELECT id FROM fb), 'planned', 'Good catch — fixing it this week');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('the tester sees the status and the reply, and gets an alert',
+    (SELECT status || ' / ' || admin_note FROM feedback) || ' / ' || (SELECT payload ->> 'status' FROM notification WHERE kind = 'feedback_update'),
+    'planned / Good catch — fixing it this week / planned');
+SELECT count(fn_send_feedback('idea', 'idea number ' || n)) FROM generate_series(1, 19) n;
+SELECT pg_temp.expect_error('20 a day per tester', $q$SELECT fn_send_feedback('idea', 'one too many')$q$, '20 today');
+
+-- =============================================================================
+-- 32. AT THE EVENT (030 + 006): jobs by handle, "I'm here" check-in, turnout
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Check-in Lot Day', now() + interval '1 hour', 'Portage, MI', p_visibility => 'public');
+SELECT FROM fn_create_event('LOT_DAY', 'Next Month Lot Day', now() + interval '30 days', 'Portage, MI', p_visibility => 'public');
+RESET ROLE; CREATE TEMP TABLE cin AS SELECT event_id FROM event WHERE title = 'Check-in Lot Day';
+GRANT SELECT ON cin TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM cin), 'going');
+SELECT pg_temp.expect_error('only hosts hand out jobs',
+    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'lot_lead')$q$, 'Only hosts');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_event_role((SELECT event_id FROM cin), '@Bree636', 'lot_lead');
+SELECT pg_temp.expect_error('jobs go to riders who are going',
+    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'cole.12oclock', 'medic')$q$, 'who are going');
+SELECT pg_temp.expect_error('…on every path in, not just the function',
+    $q$INSERT INTO event_role (event_id, rider_id, role, assigned_by)
+       SELECT (SELECT event_id FROM cin), rider_id, 'medic', fn_me() FROM ids WHERE handle = 'cole.12oclock'$q$, 'who are going');
+SELECT pg_temp.expect_error('jobs fit the kind of event (no sweep at a lot day)',
+    $q$SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'sweep')$q$, 'isn''t one for this kind');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('the rider is told about the job, and everyone sees it on the event',
+    (SELECT payload ->> 'role' FROM notification WHERE kind = 'event_role') || '/'
+    || (SELECT roles -> 0 ->> 'handle' FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM cin)), 'lot_lead/bree636');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_event_role((SELECT event_id FROM cin), 'bree636', 'lot_lead', false);
+SELECT pg_temp.expect('a job can be taken back',
+    (SELECT count(*) FROM event_role WHERE event_id = (SELECT event_id FROM cin)), 0::bigint);
+
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_check_in((SELECT event_id FROM cin));
+SELECT pg_temp.expect('checking in twice is fine', (fn_check_in((SELECT event_id FROM cin))).rider_id IS NOT NULL, true);
+SELECT pg_temp.expect('I can see that I checked in',
+    (SELECT count(*) FROM event_checkin WHERE event_id = (SELECT event_id FROM cin) AND rider_id = fn_me()), 1::bigint);
+SELECT pg_temp.expect_error('check-in opens 2 hours before the start',
+    $q$SELECT fn_check_in((SELECT event_id FROM event WHERE title = 'Next Month Lot Day'))$q$, 'not open');
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_check_in((SELECT event_id FROM cin));
+SELECT pg_temp.expect('riders don''t get the turnout numbers',
+    (SELECT count(*) FROM vw_event_turnout WHERE event_id = (SELECT event_id FROM cin)), 0::bigint);
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('the host sees turnout: going / checked in / walk-ins / no-shows so far',
+    (SELECT said_going || '/' || checked_in || '/' || walk_ins || '/' || no_shows FROM vw_event_turnout WHERE event_id = (SELECT event_id FROM cin)),
+    '2/2/1/1');
+
+-- =============================================================================
+-- 33. EACH KIND OF EVENT ASKS FOR WHAT FITS IT (031)
+-- =============================================================================
+SELECT pg_temp.expect('rides roll out, shows open their doors, track days open their gates',
+    (SELECT string_agg(code || '=' || start_label, ',' ORDER BY code) FROM event_type WHERE code IN ('RIDE_OUT', 'SHOW', 'TRACK_DAY')),
+    'RIDE_OUT=Roll out,SHOW=Doors open,TRACK_DAY=Gates open');
+SELECT pg_temp.expect('charity and memorial rides are one type',
+    (SELECT name || '/' || uses_route || '/' || spot_rules FROM event_type WHERE code = 'CHARITY'), 'Charity / Memorial Ride/true/open');
+SELECT pg_temp.expect('rides get corkers; lot days don''t',
+    (SELECT ('corker' = ANY (jobs)) || '/' || (SELECT 'corker' = ANY (jobs) FROM event_type WHERE code = 'LOT_DAY') FROM event_type WHERE code = 'RIDE_OUT'),
+    'true/false');
+SELECT pg_temp.expect('officials: shown for rides, a link on lot days, off for hang outs',
+    (SELECT string_agg(officials, ',' ORDER BY code) FROM event_type WHERE code IN ('HANG_OUT', 'LOT_DAY', 'RIDE_OUT')), 'off,optional,shown');
+
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('TRACK_DAY', 'Grattan Day', now() + interval '10 days', 'Belding, MI', p_visibility => 'public');
+SELECT FROM fn_create_event('CHARITY', 'Ride for Bigz', now() + interval '12 days', 'Portage, MI', p_visibility => 'friends',
+    p_place_name => 'VFW lot', p_location_requires_rsvp => true);
+RESET ROLE;
+CREATE TEMP TABLE kinds AS SELECT title, event_id FROM event WHERE title IN ('Grattan Day', 'Ride for Bigz', 'Sunday Lot Day');
+GRANT SELECT ON kinds TO authenticated;
+SET ROLE authenticated; SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('no lot-permission badge for a track day; a lot day still gets one',
+    (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Grattan Day')) || '/'
+    || (SELECT permission_status FROM vw_event_decorum WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Sunday Lot Day')),
+    'not_applicable/unconfirmed');
+
+SELECT pg_temp.expect_error('a charity / memorial ride says who it''s for',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), '{"distance": "25 miles"}')$q$, 'Fill in: Riding for');
+SELECT pg_temp.expect_error('details belong to the kind of event',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), '{"riding_for": "Bigz", "track_fee": "150"}')$q$, 'isn''t a detail');
+SELECT pg_temp.expect_error('links are links',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), '{"riding_for": "Bigz", "donation_link": "gofundme"}')$q$, 'https://');
+SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'),
+    '{"riding_for": "In memory of Marcus Hill", "donation_link": "https://example.com/bigz", "destination": "Fort Custer cemetery", "distance": " "}');
+SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'), '{"track_fee": "$1,150.5", "gear": "Full leathers"}');
+SELECT pg_temp.expect('money is stored as a plain amount; blanks are dropped',
+    (SELECT string_agg(key || '=' || value, ',' ORDER BY sort_order) FROM fn_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'))),
+    'track_fee=1150.5,gear=Full leathers');
+SELECT pg_temp.expect_error('…and has to be an amount',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'), '{"track_fee": "a lot"}')$q$, 'amount in dollars');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect_error('only hosts set details',
+    $q$SELECT fn_set_event_details((SELECT event_id FROM kinds WHERE title = 'Grattan Day'), '{}')$q$, 'Only hosts');
+SELECT pg_temp.expect('a friend sees who it''s for, but not where the ride goes before they can see the spot',
+    (SELECT string_agg(key, ',' ORDER BY sort_order) FROM fn_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'))),
+    'riding_for,donation_link');
+SELECT pg_temp.expect_error('event details aren''t readable straight from the table',
+    'SELECT count(*) FROM event_detail', 'permission denied');
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), 'going');
+SELECT pg_temp.expect('once they can see the spot, they see the destination too',
+    (SELECT value FROM fn_event_details((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz')) WHERE key = 'destination'), 'Fort Custer cemetery');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_event_role((SELECT event_id FROM kinds WHERE title = 'Ride for Bigz'), 'bree636', 'corker');
+SELECT pg_temp.expect('a rider going on a ride can be a corker',
+    (SELECT role FROM event_role WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Ride for Bigz')), 'corker');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

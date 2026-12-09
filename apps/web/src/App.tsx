@@ -1,6 +1,6 @@
 // Routes + the sign-in gate: no session -> sign in; session but no profile -> welcome; else the app.
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { TabBar } from './components/TabBar'
@@ -32,6 +32,40 @@ import { PbsStack } from './pages/PbsStack'
 import { WasherPage } from './pages/WasherPage'
 import { MySpots } from './pages/MySpots'
 import { SpotPage } from './pages/SpotPage'
+import { AwardPage } from './pages/AwardPage'
+import { LogAward } from './pages/LogAward'
+import { PbsCatalog } from './pages/PbsCatalog'
+import { PbsStaff } from './pages/PbsStaff'
+import { Admin } from './pages/Admin'
+import { Feedback } from './pages/Feedback'
+import { Stats } from './pages/Stats'
+
+// A link opened before signing in (a witness link, an event, a friend's QR) is remembered here and
+// opened once the rider is signed in and has a profile — the sign-in email link only goes to the
+// home page. Kept for an hour.
+const NEXT_KEY = 'lotdaze.after_sign_in'
+function RememberPath() {
+  const loc = useLocation()
+  useEffect(() => {
+    const path = loc.pathname + loc.search
+    if (path === '/' || path.startsWith('/about')) return
+    try { localStorage.setItem(NEXT_KEY, JSON.stringify({ path, at: Date.now() })) } catch { /* private mode: skip */ }
+  }, [loc.pathname, loc.search])
+  return null
+}
+function GoToRemembered() {
+  const nav = useNavigate()
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(NEXT_KEY)
+      if (!raw) return
+      localStorage.removeItem(NEXT_KEY)
+      const { path, at } = JSON.parse(raw) as { path: string; at: number }
+      if (Date.now() - at < 60 * 60_000 && path.startsWith('/') && !path.startsWith('//')) nav(path, { replace: true })
+    } catch { /* ignore */ }
+  }, [nav])
+  return null
+}
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -49,6 +83,7 @@ function Shell() {
   const showTabs = ['/', '/people', '/messages', '/me'].includes(loc.pathname)
   return (
     <div className="app">
+      <GoToRemembered />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/near" element={<Near />} />
@@ -69,6 +104,13 @@ function Shell() {
         <Route path="/c/:slug" element={<CrewPage />} />
         <Route path="/c/:slug/edit" element={<CrewEdit />} />
         <Route path="/me/boltstack" element={<BoltStack />} />
+        <Route path="/me/boltstack/log" element={<LogAward />} />
+        <Route path="/pbs/a/:id" element={<AwardPage />} />
+        <Route path="/pbs/list" element={<PbsCatalog />} />
+        <Route path="/pbs/staff" element={<PbsStaff />} />
+        <Route path="/me/feedback" element={<Feedback />} />
+        <Route path="/admin" element={<Admin />} />
+        <Route path="/stats" element={<Stats />} />
         <Route path="/me/spots" element={<MySpots />} />
         <Route path="/spots/:id" element={<SpotPage />} />
         <Route path="/pbs/:code" element={<PbsStack />} />
@@ -91,7 +133,9 @@ function Gate() {
       <Route path="/about" element={<div className="app"><About /></div>} />
       <Route path="/pbs/:code" element={<div className="app"><PbsStack /></div>} />
       <Route path="/pbs/w/:serial" element={<div className="app"><WasherPage /></div>} />
-      <Route path="*" element={<SignIn />} />
+      <Route path="/pbs/list" element={<div className="app"><PbsCatalog /></div>} />
+      <Route path="/stats" element={<div className="app"><Stats /></div>} />
+      <Route path="*" element={<><RememberPath /><SignIn /></>} />
     </Routes>
   )
   if (me.error) return (
@@ -110,7 +154,8 @@ function Gate() {
       <Route path="/about" element={<div className="app"><About /></div>} />
       <Route path="/pbs/:code" element={<div className="app"><PbsStack /></div>} />
       <Route path="/pbs/w/:serial" element={<div className="app"><WasherPage /></div>} />
-      <Route path="*" element={<Welcome />} />
+      <Route path="/pbs/list" element={<div className="app"><PbsCatalog /></div>} />
+      <Route path="*" element={<><RememberPath /><Welcome /></>} />
     </Routes>
   )
   return <Shell />

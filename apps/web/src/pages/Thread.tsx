@@ -11,7 +11,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BackIcon, CloseIcon, LockIcon, PinIcon, SendIcon } from '../components/Icons'
 import { RsvpControl } from '../components/Rsvp'
 import { TypeSticker } from '../components/Street'
-import { deleteMessage, markRead, reportMessage, useEvent, useEventConversationId, useFriends, useMe, useSendMessage, useThread, type ThreadMessage } from '../lib/api'
+import { ReportForm } from '../components/Report'
+import { deleteMessage, markRead, useEvent, useEventConversationId, useFriends, useMe, useSendMessage, useSetMuted, useThread, type ThreadMessage } from '../lib/api'
 import { errText, fmtDay, fmtDayTime } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { eventToken, parseMessage, snippet } from '../lib/tokens'
@@ -149,7 +150,8 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
       <header>
         <Link to={backTo} className="icon-btn" style={{ border: 0 }} aria-label="Back"><BackIcon size={20} /></Link>
         <div className="grow"><b className="tag md" style={{ display: 'block' }}>{c.title}</b>
-          <span className="tiny muted">{c.kind === 'event' ? 'Event chat' : c.kind === 'crew' ? 'Crew chat' : 'Direct message'}</span></div>
+          <span className="tiny muted">{c.kind === 'event' ? 'Event chat' : c.kind === 'crew' ? 'Crew chat' : 'Direct message'}{c.muted ? ' · muted' : ''}</span></div>
+        <MuteButton conversationId={conversationId} muted={!!c.muted} />
       </header>
       <div className="strip"><LockIcon size={14} /><span>{strip}</span></div>
 
@@ -221,6 +223,7 @@ function Message({ m, mine, open, flash, quoted, canQuote, onQuote, onJump, onTo
   quoted: ThreadMessage | null | undefined           // undefined = not a quote; null = original not visible
   canQuote: boolean; onQuote: () => void; onJump: (id: string) => void; onToggle: () => void; onDone: () => void
 }) {
+  const [reporting, setReporting] = useState(false)
   if (m.kind === 'system') return <p className="small muted center" style={{ margin: 0 }}>{m.body}</p>
   const act = async (fn: () => Promise<void>) => { try { await fn() } finally { onDone() } }
   const pill = { minHeight: 36, borderRadius: 999, fontSize: 13 }
@@ -248,13 +251,14 @@ function Message({ m, mine, open, flash, quoted, canQuote, onQuote, onJump, onTo
       {open && (
         <div className="row" role="menu" aria-label="Message options" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
           {canQuote && <button role="menuitem" className="btn" style={pill} onClick={onQuote}>Quote</button>}
-          {!mine && <button role="menuitem" className="btn" style={{ ...pill, background: 'var(--stop-soft)', color: 'var(--stop)', border: 0 }}
-            onClick={() => { if (confirm('Report this message to moderators?')) act(() => reportMessage(m.message_id, 'other')) }}>Report</button>}
+          {!mine && !reporting && <button role="menuitem" className="btn" style={{ ...pill, background: 'var(--stop-soft)', color: 'var(--stop)', border: 0 }}
+            onClick={() => setReporting(true)}>Report</button>}
           {mine && <button role="menuitem" className="btn" style={pill}
             onClick={() => act(() => deleteMessage(m.message_id))}>Delete</button>}
           <span className="tiny muted">Quotes stay in this chat. No forward, share or copy.</span>
         </div>
       )}
+      {open && reporting && <div style={{ marginTop: 6 }}><ReportForm kind="message" id={m.message_id} what="this message" onClose={() => { setReporting(false); onDone() }} /></div>}
     </div>
   )
 }
@@ -294,5 +298,18 @@ function Picker({ kind, onPick, onClose }: { kind: '@' | '#'; onPick: (token: st
         <button key={i.key} onClick={() => onPick(i.token)} style={{ display: 'block', width: '100%', textAlign: 'left', minHeight: 44, padding: '0 12px', border: 0, borderBottom: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700 }}>{i.label}</button>
       ))}
     </div>
+  )
+}
+
+/** Mute: the chat stops counting toward the Messages badge. You still get the messages. */
+function MuteButton({ conversationId, muted }: { conversationId: string; muted: boolean }) {
+  const set = useSetMuted()
+  const qc = useQueryClient()
+  return (
+    <button className="link-btn small" style={{ textDecoration: 'none', fontWeight: 700 }} disabled={set.isPending}
+      aria-pressed={muted} aria-label={muted ? 'Unmute this chat' : 'Mute this chat'}
+      onClick={() => set.mutate({ conversationId, muted: !muted }, { onSuccess: () => qc.invalidateQueries({ queryKey: ['thread', conversationId] }) })}>
+      {muted ? 'Unmute' : 'Mute'}
+    </button>
   )
 }

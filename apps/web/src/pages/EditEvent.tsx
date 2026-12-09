@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
 import { EventForm, type EventFormValues, type Visibility } from '../components/EventForm'
 import { Title } from '../components/Street'
-import { useEvent, useEventForEdit, useSaveSpot, useUpdateEvent } from '../lib/api'
+import { useEvent, useEventDetails, useEventForEdit, useSaveSpot, useSetEventDetails, useUpdateEvent } from '../lib/api'
 import { errText, fromLocalInput, toLocalInput } from '../lib/format'
 
 export function EditEvent() {
@@ -15,8 +15,10 @@ export function EditEvent() {
   const card = useEvent(id)
   const update = useUpdateEvent()
   const saveSpot = useSaveSpot()
+  const details = useEventDetails(id)
+  const setDetails = useSetEventDetails()
 
-  if (src.isLoading || card.isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
+  if (src.isLoading || card.isLoading || details.isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
   if (src.error || !src.data || !card.data?.card.i_can_manage)
     return <main className="page no-tabs"><p className="error">{src.error ? errText(src.error) : 'Only the host can edit this event.'}</p></main>
 
@@ -33,7 +35,8 @@ export function EditEvent() {
     placeName: loc?.place_name ?? '', address: loc?.address ?? '', meetNotes: loc?.meet_notes ?? '',
     spotId: loc?.spot_id ?? '', saveSpot: false,
     area: { label: e.general_area, placeId: e.area_place_id ?? undefined },
-    pin: hasPin ? { lat: Number(loc!.latitude), lng: Number(loc!.longitude) } : null
+    pin: hasPin ? { lat: Number(loc!.latitude), lng: Number(loc!.longitude) } : null,
+    details: Object.fromEntries((details.data ?? []).map((d) => [d.key, d.value]))
   }
 
   // Compare form to what's saved; only changed fields go to the database.
@@ -71,8 +74,14 @@ export function EditEvent() {
       }
       diff('meet_notes', initial.meetNotes, f.meetNotes.trim())
     }
-    if (Object.keys(ch).length === 0) return nav(`/e/${id}/manage`)
-    update.mutate({ eventId: id, changes: ch }, { onSuccess: () => nav(`/e/${id}/manage`, { replace: true }) })
+    // The kind's own details are saved whole after the event (a new kind can ask for different ones).
+    const nextDetails = Object.fromEntries(Object.entries(f.details).filter(([, v]) => v.trim()))
+    const detailsChanged = 'event_type_code' in ch || JSON.stringify(nextDetails) !== JSON.stringify(initial.details)
+    const saveDetails = () => (detailsChanged ? setDetails.mutateAsync({ eventId: id, details: nextDetails }) : Promise.resolve())
+    if (Object.keys(ch).length === 0) return saveDetails().then(() => nav(`/e/${id}/manage`), () => undefined)
+    update.mutate({ eventId: id, changes: ch }, {
+      onSuccess: () => saveDetails().then(() => nav(`/e/${id}/manage`, { replace: true }), () => undefined)
+    })
   }
 
   return (
@@ -82,7 +91,7 @@ export function EditEvent() {
       <p className="small muted" style={{ margin: 0 }}>Changing the time or the spot posts a note to everyone who can see the event (it never includes the spot itself).</p>
       <EventForm mode="edit" initial={initial} homeLabel={initial.area?.label ?? ''}
         hostLabel={c.host_org_name ?? undefined}
-        pending={update.isPending || saveSpot.isPending} error={saveSpot.error ?? update.error} submitLabel={() => 'Save changes'} onSubmit={save} />
+        pending={update.isPending || saveSpot.isPending || setDetails.isPending} error={saveSpot.error ?? update.error ?? setDetails.error} submitLabel={() => 'Save changes'} onSubmit={save} />
     </main>
   )
 }

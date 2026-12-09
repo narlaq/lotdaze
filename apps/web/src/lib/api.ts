@@ -331,11 +331,38 @@ export function useRevokeInvite() {
   })
 }
 
+/** The kinds of event, with what each one asks for (labels, spot rules, lot permission, route, jobs…; 031). */
 export function useEventTypes() {
   return useQuery({
     queryKey: ['event_types'],
     staleTime: Infinity,
     queryFn: async () => ok(await supabase.from('event_type').select('*').order('sort_order'))
+  })
+}
+export type EventType = Tables<'event_type'>
+
+/** The extra fields each kind of event asks for (who a memorial ride is for, track fee, …). */
+export function useTypeDetails() {
+  return useQuery({
+    queryKey: ['event_type_details'],
+    staleTime: Infinity,
+    queryFn: async () => ok(await supabase.from('event_type_detail').select('*').order('sort_order'))
+  })
+}
+export type TypeDetail = Tables<'event_type_detail'>
+
+/** An event's answers to those fields. A detail that gives away a location (a ride's destination)
+ *  only comes back to riders who can see the spot (fn_event_details). */
+export const useEventDetails = (eventId: string) =>
+  useQuery({ queryKey: ['event-details', eventId], queryFn: async () => ok(await supabase.rpc('fn_event_details', { p_event: eventId })) })
+
+/** Save an event's details — the whole set; anything left out is cleared. The database checks each field. */
+export function useSetEventDetails() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; details: Record<string, string> }) =>
+      ok(await supabase.rpc('fn_set_event_details', { p_event: v.eventId, p_details: v.details })),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['event-details', v.eventId] })
   })
 }
 
@@ -386,10 +413,6 @@ export function useSendMessage(conversationId: string) {
 
 export async function markRead(conversationId: string) {
   await supabase.rpc('fn_mark_read', { p_conv: conversationId })
-}
-
-export async function reportMessage(messageId: string, reason: string) {
-  ok(await supabase.rpc('fn_report', { p_target_kind: 'message', p_target_id: messageId, p_reason: reason }))
 }
 
 export async function deleteMessage(messageId: string) {
@@ -707,11 +730,14 @@ export function useSpotAction() {
 
 // ---------- Notifications (spot shared with me, a permission running out, a report due) ----------
 export type Notice = Tables<'notification'>
+/** The alerts the Me page knows how to show (see NoticeRow in pages/Me.tsx). */
+export const NOTICE_KINDS = ['spot_shared', 'spot_permission_expiring', 'event_report_due', 'event_role', 'feedback_update',
+  'pbs_witnessed', 'pbs_stamped', 'pbs_challenged', 'pbs_challenge_ruled', 'pbs_migration_requested', 'pbs_migration_completed', 'pbs_migration_rejected']
 export const useNotifications = () =>
   useQuery({
     queryKey: ['notifications'],
     queryFn: async () => ok(await supabase.from('notification').select('*').is('read_at', null)
-      .in('kind', ['spot_shared', 'spot_permission_expiring', 'event_report_due']).order('created_at', { ascending: false }).limit(20))
+      .in('kind', NOTICE_KINDS).order('created_at', { ascending: false }).limit(20))
   })
 
 export function useMarkNoticeRead() {
@@ -760,6 +786,99 @@ export function usePbsAction() {
     onSuccess: () => qc.invalidateQueries()
   })
 }
+
+// ---------- Proper BoltStack: earning + staff screens (028) ----------
+/** Refresh every Proper BoltStack read after a change (they all start with 'pbs'). */
+const pbsKeys = { predicate: (q: { queryKey: readonly unknown[] }) => String(q.queryKey[0]).startsWith('pbs') }
+
+/** The list, grouped by vibe — public (signed out too). */
+export const usePbsCatalog = () =>
+  useQuery({ queryKey: ['pbs-catalog'], staleTime: 10 * 60_000, queryFn: async () => ok(await supabase.rpc('fn_pbs_catalog')) })
+export type CatalogItem = NonNullable<ReturnType<typeof usePbsCatalog>['data']>[number]
+
+/** My accomplishments, every stage. Off when signed out. */
+export const useMyAwardList = (enabled = true) =>
+  useQuery({ queryKey: ['pbs-awards'], enabled, queryFn: async () => ok(await supabase.rpc('fn_pbs_my_awards')) })
+export type MyAward = NonNullable<ReturnType<typeof useMyAwardList>['data']>[number]
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** One award by its share-link id: what it is, its stage, its witnesses, and whether I can vouch. */
+export const useAward = (id: string) =>
+  useQuery({
+    queryKey: ['pbs-award', id],
+    queryFn: async () => (UUID.test(id) ? ok(await supabase.rpc('fn_pbs_award', { p_award: id }))[0] ?? null : null)
+  })
+export type Award = NonNullable<NonNullable<ReturnType<typeof useAward>['data']>>
+export type AwardWitness = { name: string; code: string; via: 'app' | 'staff_entry'; at: string; statement: string | null }
+
+/** Log an accomplishment — mine, or a friend's by their PB- code (then I'm their first witness). Returns the award id. */
+export function useLogAward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { code: string; performedAt: string; evidenceKind: 'eyewitness' | 'video' | 'both'; evidenceUrl?: string
+                            forHolder?: string; area?: string; note?: string; eventId?: string }) =>
+      ok(await supabase.rpc('fn_pbs_log_award', {
+        p_accomplishment_code: v.code, p_performed_at: v.performedAt, p_evidence_kind: v.evidenceKind,
+        p_evidence_url: v.evidenceUrl || undefined, p_for_holder_code: v.forHolder || undefined,
+        p_area: v.area || undefined, p_note: v.note || undefined, p_event_id: v.eventId || undefined
+      })) as string,
+    onSuccess: () => qc.invalidateQueries(pbsKeys)
+  })
+}
+
+type PbsEarn =
+  | { action: 'witness'; awardId: string; statement?: string }
+  | { action: 'staff_witness'; awardId: string; witnessCode: string; statement: string }
+  | { action: 'stamp'; awardId: string; serial: string; material: 'steel' | 'printed' | 'other'; stampedOn: string; initials: string }
+  | { action: 'challenge'; awardId: string; reason: string; evidenceUrl?: string }
+  | { action: 'challenge_washer'; serial: string; reason: string; evidenceUrl?: string }
+  | { action: 'rule'; challengeId: string; uphold: boolean; ruling: string }
+  | { action: 'decide_move'; migrationId: string; approve: boolean; note: string }
+  | { action: 'set_role'; handle: string; role: 'stamper' | 'pbs_admin'; grant: boolean }
+
+/** Every Proper BoltStack change the earning and staff screens make. Each one is checked in the database. */
+export function usePbsEarn() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: PbsEarn): Promise<unknown> => {
+      switch (v.action) {
+        case 'witness':       return ok(await supabase.rpc('fn_pbs_witness', { p_award: v.awardId, p_statement: v.statement || undefined }))
+        case 'staff_witness': return ok(await supabase.rpc('fn_pbs_staff_record_witness', { p_award: v.awardId, p_witness_code: v.witnessCode, p_statement: v.statement }))
+        case 'stamp':         return ok(await supabase.rpc('fn_pbs_stamp', { p_award: v.awardId, p_serial: v.serial, p_material: v.material, p_stamped_on: v.stampedOn, p_initials: v.initials }))
+        case 'challenge':     return ok(await supabase.rpc('fn_pbs_challenge', { p_award: v.awardId, p_reason: v.reason, p_evidence_url: v.evidenceUrl || undefined }))
+        case 'challenge_washer': return ok(await supabase.rpc('fn_pbs_challenge_washer', { p_serial: v.serial, p_reason: v.reason, p_evidence_url: v.evidenceUrl || undefined }))
+        case 'rule':          return ok(await supabase.rpc('fn_pbs_rule_challenge', { p_challenge: v.challengeId, p_uphold: v.uphold, p_ruling: v.ruling }))
+        case 'decide_move':   return ok(await supabase.rpc('fn_pbs_decide_migration', { p_migration: v.migrationId, p_approve: v.approve, p_note: v.note }))
+        case 'set_role':      return ok(await supabase.rpc('fn_pbs_set_role', { p_handle: v.handle, p_role: v.role, p_grant: v.grant }))
+      }
+    },
+    onSuccess: () => qc.invalidateQueries(pbsKeys)
+  })
+}
+
+// Staff reads. Each function refuses anyone without the role, so these are only turned on for staff.
+export const useStampQueue = (enabled: boolean) =>
+  useQuery({ queryKey: ['pbs-queue'], enabled, queryFn: async () => ok(await supabase.rpc('fn_pbs_stamp_queue')) })
+export const useStampDefaults = (enabled: boolean) =>
+  useQuery({ queryKey: ['pbs-stamp-defaults'], enabled, queryFn: async () => ok(await supabase.rpc('fn_pbs_stamp_defaults'))[0] ?? null })
+export const usePbsChallenges = (enabled: boolean, openOnly: boolean) =>
+  useQuery({ queryKey: ['pbs-challenges', openOnly], enabled, queryFn: async () => ok(await supabase.rpc('fn_pbs_challenges', { p_open_only: openOnly })) })
+export const useMovesToDecide = (enabled: boolean) =>
+  useQuery({ queryKey: ['pbs-moves'], enabled, queryFn: async () => ok(await supabase.rpc('fn_pbs_moves_to_decide')) })
+export const usePbsStaffList = (enabled: boolean) =>
+  useQuery({ queryKey: ['pbs-staff'], enabled, queryFn: async () => ok(await supabase.rpc('fn_pbs_staff_list')) })
+
+/** The hash-chained record: walk it and check every link (anyone can, signed out too). */
+export const useLedgerCheck = () =>
+  useQuery({
+    queryKey: ['pbs-ledger'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const [check, head] = await Promise.all([supabase.rpc('fn_pbs_verify_ledger'), supabase.rpc('fn_pbs_ledger_head')])
+      return { check: ok(check)[0] ?? null, head: ok(head)[0] ?? null }
+    }
+  })
 
 /** Public stack by holder code — works signed out too (anon may call fn_pbs_holder_stack). */
 export const useHolderStack = (code: string) =>
@@ -920,5 +1039,223 @@ export function useSetRoute() {
   })
 }
 
-export const useMyAwards = () =>
-  useQuery({ queryKey: ['pbs-awards'], queryFn: async () => ok(await supabase.rpc('fn_pbs_my_awards')) })
+/** Same list as useMyAwardList (shared cache); kept for the Me page's counts. */
+export const useMyAwards = () => useMyAwardList()
+
+// =============================================================================
+// Staff, reports, feedback (029)
+// =============================================================================
+/** Which staff roles I hold — decides which staff screens the app shows. The database checks again on every call. */
+export const useMyStaff = () =>
+  useQuery({
+    queryKey: ['my-staff'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => ok(await supabase.rpc('fn_my_staff')) as unknown as { platform: string[]; pbs: string[] }
+  })
+
+export const REPORT_REASONS = [
+  { value: 'harassment', label: 'Harassment or threats' },
+  { value: 'location_leak', label: 'Posting a private spot or someone’s location' },
+  { value: 'unsafe_conduct', label: 'Unsafe riding or conduct' },
+  { value: 'impersonation', label: 'Pretending to be someone' },
+  { value: 'underage', label: 'Looks under 18' },
+  { value: 'illegal_activity', label: 'Illegal activity (beyond the riding)' },
+  { value: 'spam', label: 'Spam or scams' },
+  { value: 'other', label: 'Something else' }
+] as const
+export type ReportReason = (typeof REPORT_REASONS)[number]['value']
+export type ReportTarget = 'rider' | 'event' | 'org' | 'message' | 'conversation'
+
+/** Report a rider, event, crew, message or chat to the moderators. Reporting the same thing twice returns the first report. */
+export function useReport() {
+  return useMutation({
+    mutationFn: async (v: { kind: ReportTarget; id: string; reason: ReportReason; details?: string }) =>
+      ok(await supabase.rpc('fn_report', { p_target_kind: v.kind, p_target_id: v.id, p_reason: v.reason, p_details: v.details || undefined }))
+  })
+}
+
+export const useReports = (enabled: boolean, openOnly: boolean) =>
+  useQuery({ queryKey: ['reports', openOnly], enabled, queryFn: async () => ok(await supabase.rpc('fn_reports', { p_open_only: openOnly })) })
+export type ModReport = NonNullable<ReturnType<typeof useReports>['data']>[number]
+
+export function useReviewReport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { reportId: string; status: 'open' | 'actioned' | 'dismissed'; resolution: string }) =>
+      ok(await supabase.rpc('fn_review_report', { p_report: v.reportId, p_status: v.status, p_resolution: v.resolution })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['reports'] })
+  })
+}
+
+/** A moderator reads a reported chat. Every read is logged with the reason, so it's a button, never automatic. */
+export function useModeratorReadChat() {
+  return useMutation({
+    mutationFn: async (v: { conversationId: string; reason: string }) =>
+      ok(await supabase.rpc('fn_moderator_read_chat', { p_conv: v.conversationId, p_reason: v.reason }))
+  })
+}
+
+export const FEEDBACK_KINDS = [
+  { value: 'bug', label: 'Something broke' },
+  { value: 'confusing', label: 'Confusing / felt off' },
+  { value: 'idea', label: 'Idea' },
+  { value: 'praise', label: 'This was good' },
+  { value: 'other', label: 'Other' }
+] as const
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]['value']
+export const FEEDBACK_STATUS: Record<string, string> = { new: 'New', seen: 'Seen', planned: 'Planned', fixed: 'Fixed', wont_fix: 'Won’t fix' }
+
+export function useSendFeedback() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { kind: FeedbackKind; body: string; page?: string }) =>
+      ok(await supabase.rpc('fn_send_feedback', {
+        p_kind: v.kind, p_body: v.body, p_page: v.page || undefined,
+        p_device: navigator.userAgent.slice(0, 300), p_app_version: __APP_VERSION__
+      })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['feedback'] })
+  })
+}
+
+/** What I've sent, with its status and any reply. */
+export const useMyFeedback = (riderId?: string) =>
+  useQuery({
+    queryKey: ['feedback', 'mine', riderId],
+    enabled: !!riderId,
+    queryFn: async () => ok(await supabase.from('feedback').select('*').eq('rider_id', riderId!).order('created_at', { ascending: false }).limit(50))
+  })
+
+export const useFeedbackList = (enabled: boolean, status: string | null) =>
+  useQuery({ queryKey: ['feedback', 'all', status], enabled, queryFn: async () => ok(await supabase.rpc('fn_feedback_list', { p_status: status ?? undefined })) })
+
+export function useReviewFeedback() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { id: string; status: string; note?: string }) =>
+      ok(await supabase.rpc('fn_review_feedback', { p_feedback: v.id, p_status: v.status, p_note: v.note || undefined })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['feedback'] })
+  })
+}
+
+// =============================================================================
+// At the event: check-in, turnout, officials coordination, jobs (006 + 030)
+// =============================================================================
+/** Have I checked in? (I can always read my own check-in.) */
+export const useMyCheckIn = (eventId: string, riderId?: string) =>
+  useQuery({
+    queryKey: ['checkin', eventId, riderId],
+    enabled: !!riderId,
+    queryFn: async () => maybe(await supabase.from('event_checkin').select('checked_in_at').eq('event_id', eventId).eq('rider_id', riderId!).maybeSingle())
+  })
+
+/** "I'm here" — opens 2 hours before the start and closes 12 hours after the end (fn_check_in decides). */
+export function useCheckIn() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (eventId: string) => ok(await supabase.rpc('fn_check_in', { p_event: eventId })),
+    onSuccess: (_d, eventId) => { qc.invalidateQueries({ queryKey: ['checkin', eventId] }); qc.invalidateQueries({ queryKey: ['turnout', eventId] }) }
+  })
+}
+
+/** Hosts only (the view shows nothing to anyone else): said going, checked in, walk-ins, no-shows. */
+export const useTurnout = (eventId: string) =>
+  useQuery({ queryKey: ['turnout', eventId], queryFn: async () => maybe(await supabase.from('vw_event_turnout').select('*').eq('event_id', eventId).maybeSingle()) })
+
+/** Who the host talked to (police, parks, the city). Contact details stay with the hosts; riders see a badge. */
+export const useCoordination = (eventId: string) =>
+  useQuery({ queryKey: ['coordination', eventId], queryFn: async () => maybe(await supabase.from('event_coordination').select('*').eq('event_id', eventId).maybeSingle()) })
+export type Coordination = Tables<'event_coordination'>
+
+export function useSaveCoordination() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; remove?: boolean; row?: Omit<Coordination, 'event_id' | 'recorded_by' | 'created_at' | 'updated_at'> }) => {
+      if (v.remove) { ok(await supabase.from('event_coordination').delete().eq('event_id', v.eventId).select('event_id')); return }
+      ok(await supabase.from('event_coordination').upsert({ ...v.row!, event_id: v.eventId, recorded_by: await myId() }).select('event_id'))
+    },
+    onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: ['coordination', v.eventId] }); qc.invalidateQueries({ queryKey: ['event', v.eventId] }) }
+  })
+}
+
+/** Every job there is. Which ones a host can hand out depends on the kind of event (event_type.jobs). */
+export const EVENT_JOBS = [
+  { value: 'road_captain', label: 'Road captain' }, { value: 'sweep', label: 'Sweep' }, { value: 'corker', label: 'Corker' },
+  { value: 'marshal', label: 'Marshal' }, { value: 'lot_lead', label: 'Lot lead' }, { value: 'medic', label: 'Medic' },
+  { value: 'photographer', label: 'Photographer' }
+] as const
+export const jobLabel = (v: string) => EVENT_JOBS.find((j) => j.value === v)?.label ?? v
+
+/** Give a rider who's going a job at the event (or take it back). */
+export function useSetEventRole() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { eventId: string; handle: string; role: string; assign: boolean }) =>
+      ok(await supabase.rpc('fn_set_event_role', { p_event: v.eventId, p_handle: v.handle, p_role: v.role, p_assign: v.assign })),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['event', v.eventId] })
+  })
+}
+
+// =============================================================================
+// Proving ground: public totals, track records (009)
+// =============================================================================
+/** Public, signed out too. Months with too few events are left out so no single event can be picked out. */
+export const usePublicStats = (area?: string) =>
+  useQuery({ queryKey: ['public-stats', area ?? ''], queryFn: async () => ok(await supabase.rpc('fn_public_stats', { p_area: area || undefined })) })
+
+export const useTrackRecord = (who: { riderId?: string; orgId?: string }) =>
+  useQuery({
+    queryKey: ['track-record', who.riderId ?? '', who.orgId ?? ''],
+    enabled: !!(who.riderId || who.orgId),
+    queryFn: async () => ok(await supabase.rpc('fn_track_record', { p_host_rider: who.riderId, p_host_org: who.orgId }))[0] ?? null
+  })
+
+export function useSetOrgStatsSharing() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { orgId: string; share: boolean }) => ok(await supabase.rpc('fn_set_org_stats_sharing', { p_org: v.orgId, p_share: v.share })),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ['org-share', v.orgId] })
+  })
+}
+export const useOrgStatsSharing = (orgId: string) =>
+  useQuery({ queryKey: ['org-share', orgId], queryFn: async () => maybe(await supabase.from('org').select('share_stats').eq('org_id', orgId).maybeSingle())?.share_stats ?? true })
+
+// =============================================================================
+// Chat mute, riding styles, platform-admin removals
+// =============================================================================
+export function useSetMuted() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { conversationId: string; muted: boolean }) => ok(await supabase.rpc('fn_set_muted', { p_conv: v.conversationId, p_muted: v.muted })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['conversations'] })
+  })
+}
+
+export const useRidingStyles = () =>
+  useQuery({ queryKey: ['riding-styles'], staleTime: 60 * 60_000, queryFn: async () => ok(await supabase.from('riding_style').select('*').order('riding_style_id')) })
+export const useMyRidingStyles = (riderId?: string) =>
+  useQuery({
+    queryKey: ['my-riding-styles', riderId],
+    enabled: !!riderId,
+    queryFn: async () => ok(await supabase.from('rider_riding_style').select('riding_style_id').eq('rider_id', riderId!)).map((r) => r.riding_style_id)
+  })
+export function useToggleRidingStyle() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { riderId: string; styleId: number; on: boolean }) => {
+      if (v.on) ok(await supabase.from('rider_riding_style').insert({ rider_id: v.riderId, riding_style_id: v.styleId }).select('rider_id'))
+      else ok(await supabase.from('rider_riding_style').delete().eq('rider_id', v.riderId).eq('riding_style_id', v.styleId).select('rider_id'))
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['my-riding-styles'] }); qc.invalidateQueries({ queryKey: ['profile'] }) }
+  })
+}
+
+/** Platform admins: take down a spot or a permission record (logged with the reason). */
+export function useAdminDeleteSpot() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { spotId?: string; permissionId?: string; reason: string }) => v.permissionId
+      ? ok(await supabase.rpc('fn_delete_spot_permission', { p_permission: v.permissionId, p_reason: v.reason }))
+      : ok(await supabase.rpc('fn_delete_spot', { p_spot: v.spotId!, p_reason: v.reason })),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['spot'] }); qc.invalidateQueries({ queryKey: ['my-spots'] }) }
+  })
+}

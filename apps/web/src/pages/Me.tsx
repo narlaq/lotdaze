@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PlacePicker } from '../components/PlacePicker'
 import { Title } from '../components/Street'
-import { avatarSrc, useAddBike, useGaragePhotos, useHostedEvents, useMarkNoticeRead, useMe, useMyAwards, useMyBikes, useMySpots, useNotifications, useSetAvatar, useSetBikePhoto, useUpdateMe, type Notice } from '../lib/api'
+import { FEEDBACK_STATUS, jobLabel, useMyRidingStyles, useMyStaff, useRidingStyles, useToggleRidingStyle, avatarSrc, useAddBike, useGaragePhotos, useHostedEvents, useMarkNoticeRead, useMe, useMyAwards, useMyBikes, useMySpots, useNotifications, useSetAvatar, useSetBikePhoto, useUpdateMe, type Notice } from '../lib/api'
 import { daysUntil } from '../lib/permission'
 import { Avatar } from '../components/Avatar'
 import { PhotoViewer } from '../components/PhotoViewer'
+import { FeedbackForm } from '../components/FeedbackForm'
 import { errText } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { useTheme, type ThemeMode } from '../lib/theme'
@@ -73,6 +74,17 @@ export function Me() {
         </section>
       )}
 
+      <section className="card stack" aria-label="Beta feedback" style={{ borderColor: 'var(--paint)', borderWidth: 2 }}>
+        <div className="row" style={{ alignItems: 'baseline' }}>
+          <b className="grow">Beta feedback</b>
+          <Link to="/me/feedback" className="small">What you’ve sent</Link>
+        </div>
+        <span className="small muted">Something broke, confused you, or felt off? Tell us here.</span>
+        <FeedbackForm compact />
+      </section>
+
+      <StaffLinks />
+
       <Link to="/me/privacy" className="card row" style={{ textDecoration: 'none' }} aria-label="Privacy">
         <div className="grow"><b>Privacy</b>
           <div className="small muted">Who can find you, see your details, message you · blocked riders</div></div>
@@ -89,6 +101,8 @@ export function Me() {
             {endingSoon ? <> · <span style={{ color: 'var(--paint-text)', fontWeight: 700 }}>{endingSoon} permission{endingSoon === 1 ? '' : 's'} ending soon</span></> : null}</div></div>
         <span aria-hidden>›</span>
       </Link>
+
+      <RidingStyles riderId={me.rider_id} />
 
       <section className="stack" aria-label="Garage">
         <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="label">Garage</h2><span className="tiny muted">Optional</span></div>
@@ -130,7 +144,7 @@ export function Me() {
       <Link to="/me/boltstack" className="card row" style={{ textDecoration: 'none' }} aria-label="Proper BoltStack">
         <div className="grow"><h2 className="label" style={{ margin: 0 }}>Proper BoltStack</h2>
           <span><b>{propers} {propers === 1 ? 'proper' : 'propers'}</b>{pending > 0 && <span className="muted"> · {pending} waiting on witnesses or a stamp</span>}</span>
-          <div className="small muted">Link your stack, check your code, verify</div></div>
+          <div className="small muted">Log accomplishments, get witnessed, verify</div></div>
         <span aria-hidden>›</span>
       </Link>
 
@@ -150,6 +164,7 @@ export function Me() {
           onChange={(e) => update.mutate({ share_stats: e.target.checked })} style={{ width: 26, height: 26, accentColor: 'var(--go)' }} />
       </section>
 
+      <Link to="/stats" className="small">The numbers: how lot days are going, everywhere →</Link>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <button className="link-btn small" onClick={() => supabase.auth.signOut()}>Sign out</button>
         <Link to="/about" className="tiny muted">About</Link>
@@ -158,15 +173,70 @@ export function Me() {
   )
 }
 
-/** One alert: a spot shared with me, a permission running out, or a report due. Tap through, or dismiss. */
+/** What kind of riding I'm into — shows on my profile (to whoever can see it). Tap to toggle; saves right away. */
+function RidingStyles({ riderId }: { riderId: string }) {
+  const all = useRidingStyles()
+  const mine = useMyRidingStyles(riderId)
+  const toggle = useToggleRidingStyle()
+  const on = new Set(mine.data ?? [])
+  return (
+    <section className="stack" aria-label="Riding styles" style={{ gap: 6 }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="label">I ride</h2><span className="tiny muted">Optional · on your profile</span></div>
+      <div className="badges">
+        {(all.data ?? []).map((s) => (
+          <button key={s.riding_style_id} type="button" className="chip" aria-pressed={on.has(s.riding_style_id)} disabled={toggle.isPending}
+            style={{ minHeight: 34, border: 0, cursor: 'pointer', ...(on.has(s.riding_style_id) ? { background: 'var(--ink)', color: 'var(--ground)' } : {}) }}
+            onClick={() => toggle.mutate({ riderId, styleId: s.riding_style_id, on: !on.has(s.riding_style_id) })}>{s.name}</button>
+        ))}
+      </div>
+      {toggle.error && <p className="error" role="alert">{errText(toggle.error)}</p>}
+    </section>
+  )
+}
+
+/** Staff only: the way into the staff screens. Shows nothing for everyone else. */
+function StaffLinks() {
+  const s = useMyStaff().data
+  if (!s || (s.platform.length === 0 && s.pbs.length === 0)) return null
+  return (
+    <section className="card stack" aria-label="Staff" style={{ borderStyle: 'dashed' }}>
+      <b>Staff</b>
+      {s.platform.length > 0 && <Link to="/admin">{s.platform.includes('app_admin') ? 'Reports + tester feedback' : 'Reports'} →</Link>}
+      {s.pbs.length > 0 && <Link to="/pbs/staff">Proper BoltStack: {s.pbs.includes('pbs_admin') ? 'stamp queue, challenges, moves, staff' : 'stamp queue'} →</Link>}
+    </section>
+  )
+}
+
+/** One alert — a spot shared with me, a permission running out, a report due, a job at an event, a reply to my
+ *  feedback, or news about my Proper BoltStack. Tap through, or dismiss. */
 function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
-  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string; event_id?: string; title?: string }
-  const text = n.kind === 'event_report_due'
-    ? <>How did <b>{p.title}</b> go? File the after-event report.</>
-    : n.kind === 'spot_shared'
-    ? <>A spot was shared with you: <b>{p.spot_name}</b></>
-    : <>Lot permission for <b>{p.spot_name}</b> ends in {p.days} days ({p.expires_on}). Renew it or record a new one.</>
-  const to = n.kind === 'event_report_due' && p.event_id ? `/e/${p.event_id}/manage` : p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'
+  const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string; event_id?: string; title?: string
+    role?: string; status?: string; note?: string; excerpt?: string; award_id?: string; accomplishment?: string; serial?: string
+    witness_count?: number; witnesses_required?: number; stage?: string; outcome?: string; ruling?: string; side?: string; direction?: string }
+  const what = <b>{p.accomplishment}</b>
+  let text: ReactNode
+  let to = '/me/boltstack'
+  switch (n.kind) {
+    case 'event_report_due': text = <>How did <b>{p.title}</b> go? File the after-event report.</>; to = `/e/${p.event_id}/manage`; break
+    case 'spot_shared': text = <>A spot was shared with you: <b>{p.spot_name}</b></>; to = `/spots/${p.spot_id}`; break
+    case 'spot_permission_expiring': text = <>Lot permission for <b>{p.spot_name}</b> ends in {p.days} days ({p.expires_on}). Renew it or record a new one.</>
+      to = p.spot_id ? `/spots/${p.spot_id}` : '/me/spots'; break
+    case 'event_role': text = <>You’re <b>{jobLabel(p.role ?? '')}</b> at <b>{p.title}</b>.</>; to = `/e/${p.event_id}`; break
+    case 'feedback_update': text = <>Your feedback (“{p.excerpt}”) is now <b>{FEEDBACK_STATUS[p.status ?? ''] ?? p.status}</b>{p.note ? <>: {p.note}</> : '.'}</>
+      to = '/me/feedback'; break
+    case 'pbs_witnessed': text = p.stage === 'witnessed'
+        ? <>{what} is witnessed ✓ — find a stamper to make it a proper.</>
+        : <>Someone vouched for {what} ({p.witness_count} of {p.witnesses_required}).</>
+      to = `/pbs/a/${p.award_id}`; break
+    case 'pbs_stamped': text = <>{what} is a proper — washer <b>{p.serial}</b>.</>; to = p.serial ? `/pbs/w/${p.serial}` : '/me/boltstack'; break
+    case 'pbs_challenged': text = <>Someone challenged {what}. A Proper BoltStack admin will rule on it.</>; to = `/pbs/a/${p.award_id}`; break
+    case 'pbs_challenge_ruled': text = <>The challenge {p.side === 'raised' ? 'you raised' : 'on'} {what} was <b>{p.outcome === 'upheld' ? 'upheld — it’s voided' : 'dismissed'}</b>{p.ruling ? <>: {p.ruling}</> : '.'}</>
+      to = `/pbs/a/${p.award_id}`; break
+    case 'pbs_migration_requested': text = <>Someone asked to move your BoltStack to their account. Answer it on your BoltStack page.</>; break
+    case 'pbs_migration_completed': text = p.direction === 'moved_here' ? <>Your BoltStack moved to this account ✓</> : <>Your BoltStack moved to your other account.</>; break
+    case 'pbs_migration_rejected': text = <>Your request to move a BoltStack was turned down.</>; break
+    default: text = <>{n.kind}</>
+  }
   return (
     <div className="card row" style={{ borderColor: 'var(--paint)' }}>
       <Link to={to} className="grow small" style={{ textDecoration: 'none' }} onClick={onDone}>{text}</Link>
