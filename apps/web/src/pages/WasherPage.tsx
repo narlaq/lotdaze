@@ -7,6 +7,7 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { PhotoViewer } from '../components/PhotoViewer'
+import { Challenge } from './AwardPage'
 import { EmptyState } from '../components/Street'
 import { WasherIcon, listNo } from '../components/Washer'
 import { useRemoveWasherPhoto, useUploadWasherPhoto, useWasher, useWasherPhotoRights, washerPhotoSrc } from '../lib/api'
@@ -65,10 +66,14 @@ export function WasherPage() {
         </div>
       </section>
 
+      {rights.data && !voided && <Challenge serial={w.serial!} />}
       <p className="tiny muted" style={{ margin: 0 }}>
         Proper BoltStack keeps a tamper-evident record of every proper. A serial that doesn’t open a page here isn’t one of ours.
       </p>
-      <Link to="/" className="small">LotDaze</Link>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <Link to="/pbs/list" className="small">The whole list</Link>
+        <Link to="/" className="small">LotDaze</Link>
+      </div>
     </main>
   )
 }
