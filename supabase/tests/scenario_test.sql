@@ -1787,6 +1787,51 @@ SELECT pg_temp.expect('a rider going on a ride can be a corker',
     (SELECT role FROM event_role WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Ride for Bigz')), 'corker');
 
 -- =============================================================================
+-- 34. FIXING A LOGGED ACCOMPLISHMENT BEFORE ANYONE VOUCHES (032)
+-- =============================================================================
+SELECT pg_temp.as_rider(:F);
+CREATE TEMP TABLE fix AS SELECT fn_pbs_log_award('N040', now() - interval '1 day', p_area => 'Portage', p_note => 'first try') AS id;
+GRANT SELECT ON fix TO authenticated;
+SELECT pg_temp.expect('fresh: the owner can edit it', (SELECT can_edit FROM fn_pbs_award((SELECT id FROM fix))), true);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('only the stack''s owner edits',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', now())$q$, 'Only the stack''s owner');
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect_error('video proof still needs a link',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', now() - interval '2 days', 'video')$q$, 'needs a link');
+SELECT pg_temp.expect_error('not in the future',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', now() + interval '2 days')$q$, 'future');
+SELECT pg_temp.expect_error('not something already on the stack',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N002', now() - interval '2 days')$q$, 'already on this stack');
+SELECT fn_pbs_edit_award((SELECT id FROM fix), 'n041', now() - interval '2 days', 'video', 'https://example.com/clip', 'Kalamazoo, MI', 'second try');
+SELECT pg_temp.expect('the award reads as edited everywhere: list, page, link, note',
+    (SELECT accomplishment_code || '/' || area FROM fn_pbs_my_awards() WHERE award_id = (SELECT id FROM fix)) || '/'
+    || (SELECT evidence_kind || '/' || evidence_url || '/' || note || '/' || (last_edited_at IS NOT NULL) FROM fn_pbs_award((SELECT id FROM fix))),
+    'N041/Kalamazoo, MI/video/https://example.com/clip/second try/true');
+SELECT pg_temp.expect_error('the edited accomplishment counts as on the stack',
+    $q$SELECT fn_pbs_log_award('N041', now() - interval '1 day')$q$, 'Already logged');
+SELECT pg_temp.expect('…and the old one is free to log again',
+    (SELECT fn_pbs_log_award('N040', now() - interval '1 day') IS NOT NULL), true);
+SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', (SELECT performed_at FROM fn_pbs_my_awards() WHERE award_id = (SELECT id FROM fix)),
+    'video', 'https://example.com/clip', 'Kalamazoo, MI', 'second try');
+RESET ROLE;
+SELECT pg_temp.expect('nothing changed → nothing recorded; the original row is untouched; the edit is in the ledger',
+    (SELECT count(*) FROM pbs.award_edit WHERE award_id = (SELECT id FROM fix)) || '/'
+    || (SELECT accomplishment.code || '/' || award.note FROM pbs.award JOIN pbs.accomplishment USING (accomplishment_id) WHERE award_id = (SELECT id FROM fix)) || '/'
+    || (SELECT count(*) FROM pbs.ledger WHERE table_name = 'award_edit' AND row_key = (SELECT id::text FROM fix)),
+    '1/N040/first try/1');
+SELECT pg_temp.expect_error('edits can''t be edited or deleted either',
+    $q$DELETE FROM pbs.award_edit WHERE award_id = (SELECT id FROM fix)$q$, 'append-only');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:D);
+SELECT fn_pbs_witness((SELECT id FROM fix), 'Saw the second try');
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('once someone vouches, the details are locked',
+    (SELECT can_edit FROM fn_pbs_award((SELECT id FROM fix))), false);
+SELECT pg_temp.expect_error('…and the database says why',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N042', now() - interval '2 days')$q$, 'already vouched');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

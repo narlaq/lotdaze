@@ -33,7 +33,7 @@ import { WasherPage } from './pages/WasherPage'
 import { MySpots } from './pages/MySpots'
 import { SpotPage } from './pages/SpotPage'
 import { AwardPage } from './pages/AwardPage'
-import { LogAward } from './pages/LogAward'
+import { EditAward, LogAward } from './pages/LogAward'
 import { PbsCatalog } from './pages/PbsCatalog'
 import { PbsStaff } from './pages/PbsStaff'
 import { Admin } from './pages/Admin'
@@ -106,6 +106,7 @@ function Shell() {
         <Route path="/me/boltstack" element={<BoltStack />} />
         <Route path="/me/boltstack/log" element={<LogAward />} />
         <Route path="/pbs/a/:id" element={<AwardPage />} />
+        <Route path="/pbs/a/:id/edit" element={<EditAward />} />
         <Route path="/pbs/list" element={<PbsCatalog />} />
         <Route path="/pbs/staff" element={<PbsStaff />} />
         <Route path="/me/feedback" element={<Feedback />} />
