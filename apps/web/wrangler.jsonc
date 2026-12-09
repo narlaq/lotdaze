@@ -4,7 +4,8 @@
 {
   "name": "lotdaze",
   "compatibility_date": "2026-11-28",
-  // Runs only for the paths in assets.run_worker_first (washer photos). Everything else is static.
+  // Runs only for the paths in assets.run_worker_first (washer photos, address search). Everything else is static.
+  // Secret (set in the dashboard, never here): GEOAPIFY_KEY — address search (docs/address-search.md).
   "main": "./worker/index.ts",
   "assets": {
     // The build output folder.

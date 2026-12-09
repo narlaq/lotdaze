@@ -51,7 +51,7 @@ export function Host() {
     <main className="page no-tabs">
       <Link to="/" className="row" style={{ textDecoration: 'none', fontWeight: 700, minHeight: 44 }}><BackIcon size={18} />Home</Link>
       <Title size="lg">Host something</Title>
-      <EventForm mode="create" initial={blankEvent()} homeLabel={homeLabel} myHandle={me?.handle}
+      <EventForm mode="create" initial={blankEvent()} homeLabel={homeLabel} homePlaceId={me?.home_place_id} myHandle={me?.handle}
         pending={create.isPending || saveSpot.isPending || setDetails.isPending} error={saveSpot.error ?? create.error}
         submitLabel={(f) => (f.visibility === 'invite_only' ? 'Post it, then invite' : 'Post it')}
         onSubmit={post} />

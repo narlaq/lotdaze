@@ -4,8 +4,9 @@
 // place is called, whether there are spot rules, saved spots / lot permission, a cap, and the kind's own
 // details (who a memorial ride is for, a track day's fee…). Change those in the database, not here.
 import { useEffect, useState } from 'react'
+import { AddressSearch } from './AddressSearch'
 import { PlacePicker } from './PlacePicker'
-import { useEventTypes, useMyOrgs, useMySpots, useTypeDetails, type MySpot, type Place } from '../lib/api'
+import { useEventTypes, useMyOrgs, useMySpots, usePlacePoint, useTypeDetails, type MySpot, type Place } from '../lib/api'
 import { detailProblem, switchKind } from '../lib/eventKinds'
 import { permissionBadge } from '../lib/permission'
 import { endTimeProblem } from '../lib/eventTime'
@@ -39,10 +40,11 @@ function revealPreset(start: string, which: 'night_before' | 'morning_of'): stri
   return r < new Date() || r >= s ? null : toLocalInput(r)
 }
 
-export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pending, error, submitLabel, onSubmit }: {
+export function EventForm({ mode, initial, homeLabel, homePlaceId, myHandle, hostLabel, pending, error, submitLabel, onSubmit }: {
   mode: 'create' | 'edit'
   initial: EventFormValues
   homeLabel: string            // shown when area is null
+  homePlaceId?: number | null  // where address search looks first when area is null
   myHandle?: string
   hostLabel?: string           // edit mode: who hosts it (can't be changed)
   pending: boolean
@@ -66,6 +68,12 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
     const to = (types.data ?? []).find((t) => t.code === code)
     if (to) setF(switchKind(f, kind, to, typeDetails.data ?? [], mode))
   }
+  // Address search looks around the event's town first.
+  const town = usePlacePoint(f.area?.placeId ?? homePlaceId).data
+  // A pin that came from picking a suggestion goes away if the address is then retyped (so Navigate can't
+  // point at the old place). A pin from "I'm at the spot" stays.
+  const [pinFromSearch, setPinFromSearch] = useState(false)
+  const near = town ? { lat: Number(town.latitude), lng: Number(town.longitude) } : null
   const setDetail = (key: string, v: string) => setF({ ...f, details: { ...f.details, [key]: v } })
   const spots = useMySpots()
   const set = (k: keyof EventFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -205,7 +213,10 @@ export function EventForm({ mode, initial, homeLabel, myHandle, hostLabel, pendi
         )}
         {picked && <SpotStatus spot={picked} />}
         <input className="input" value={f.placeName} onChange={setPlace('placeName')} placeholder={`Place name (${kind?.place_hint ?? 'Old Kmart lot'})`} />
-        <input className="input" value={f.address} onChange={setPlace('address')} placeholder="Address (for Navigate)" />
+        <AddressSearch value={f.address} near={near}
+          onChange={(address) => { setF({ ...f, address, spotId: '', pin: pinFromSearch ? null : f.pin }); setPinFromSearch(false) }}
+          onPick={(s) => { setPinFromSearch(true); setF({ ...f, spotId: '', address: s.address, placeName: f.placeName.trim() ? f.placeName : s.label,
+                                 pin: { lat: +s.lat.toFixed(5), lng: +s.lng.toFixed(5) } }) }} />
         <input className="input" value={f.meetNotes} onChange={set('meetNotes')} placeholder="Meet notes (back lot by the docks)" />
         <div className="row">
           <button type="button" className="btn grow" onClick={pinHere}>{f.pin ? `Pinned: ${f.pin.lat}, ${f.pin.lng}` : 'I’m at the spot — pin my location'}</button>

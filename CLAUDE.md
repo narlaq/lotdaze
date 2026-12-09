@@ -176,6 +176,10 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   profiles and crews, crew stats opt-out on CrewEdit, mute in chat, riding styles on Me + profile, admin
   delete on spot pages. A link opened signed out (witness link, event) is remembered through sign-in
   (`App.tsx`, localStorage, 1 hour).
+- Address search as you type (docs/address-search.md): `components/AddressSearch.tsx` in Host/Edit, Add a spot
+  and spot Edit → Worker `/api/places` (`worker/places.ts`; signed-in only, 1-day cache) → Geoapify (secret
+  `GEOAPIFY_KEY`; free 3,000/day, "Powered by Geoapify" link) with Photon as backup. Picking fills the address
+  and the pin. Scaling options and costs are in the doc.
 - Not built yet in the app: video (links only for now), crew search/discovery, crew logos, push notifications,
   suspending riders from the app (SQL Editor — README "Moderation").
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
