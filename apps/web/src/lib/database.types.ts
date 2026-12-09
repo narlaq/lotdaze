@@ -1263,6 +1263,68 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     }
                   ]
+                },"feedback": {
+                  Row: {
+                    "admin_note": string | null,"app_version": string | null,"body": string,"created_at": string,"device": string | null,"feedback_id": string,"kind": string,"page": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"rider_id": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "admin_note"?: string | null,"app_version"?: string | null,"body": string,"created_at"?: string,"device"?: string | null,"feedback_id"?: string,"kind": string,"page"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"rider_id": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "admin_note"?: string | null,"app_version"?: string | null,"body"?: string,"created_at"?: string,"device"?: string | null,"feedback_id"?: string,"kind"?: string,"page"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"rider_id"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "feedback_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "feedback_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    }
+                  ]
                 },"message": {
                   Row: {
                     "body": string,"conversation_id": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"kind": string,"message_id": string,"reply_to_id": string | null,"sender_id": string | null
@@ -2740,6 +2802,11 @@ isOneToOne: false
               "area_label": string,"card": Json,"distance_miles": number,"event_id": string
             }[]
                            },
+"fn_feedback_list":
+{ Args: { "p_status"?: string }; Returns: {
+              "admin_note": string,"app_version": string,"body": string,"created_at": string,"device": string,"feedback_id": string,"handle": string,"kind": string,"page": string,"reviewed_at": string,"reviewed_by_handle": string,"status": string
+            }[]
+                           },
 "fn_file_event_report":
 { Args: { "p_attendance_estimate": number,"p_event": string,"p_incident_count"?: number,"p_incident_summary"?: string,"p_lot_left_clean"?: boolean,"p_notes"?: string,"p_police_contact"?: string }; Returns: {
               "attendance_estimate": number | null,
@@ -2831,8 +2898,16 @@ isOneToOne: false
               "code": string,"expires_at": string
             }[]
                            },
+"fn_my_staff":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "fn_pbs_answer_migration":
 { Args: { "p_confirm": boolean,"p_migration": string }; Returns: undefined
+                           },
+"fn_pbs_award":
+{ Args: { "p_award": string }; Returns: {
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"award_id": string,"evidence_guidance": string,"evidence_kind": string,"evidence_url": string,"holder_code": string,"holder_name": string,"i_am_staff": boolean,"i_witnessed": boolean,"is_capstone": boolean,"is_mine": boolean,"logged_at": string,"note": string,"open_challenges": number,"performed_on": string,"serial": string,"stage": string,"stamped_on": string,"vibe": string,"vibe_color": string,"witness_block": string,"witness_count": number,"witnesses": Json,"witnesses_required": number
+            }[]
                            },
 "fn_pbs_cancel_migration":
 { Args: { "p_migration": string }; Returns: undefined
@@ -2844,6 +2919,14 @@ isOneToOne: false
                            },
 "fn_pbs_challenge":
 { Args: { "p_award": string,"p_evidence_url"?: string,"p_reason": string }; Returns: string
+                           },
+"fn_pbs_challenge_washer":
+{ Args: { "p_evidence_url"?: string,"p_reason": string,"p_serial": string }; Returns: string
+                           },
+"fn_pbs_challenges":
+{ Args: { "p_open_only"?: boolean }; Returns: {
+              "accomplishment": string,"accomplishment_number": number,"award_id": string,"challenge_id": string,"created_at": string,"evidence_url": string,"holder_code": string,"holder_name": string,"raised_by_handle": string,"reason": string,"ruled_at": string,"ruled_by_handle": string,"ruling": string,"serial": string,"stage": string,"status": string
+            }[]
                            },
 "fn_pbs_claim_holder":
 { Args: { "p_claim_code": string,"p_public_code": string }; Returns: string
@@ -2875,9 +2958,14 @@ isOneToOne: false
 "fn_pbs_me":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"fn_pbs_moves_to_decide":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_approve": boolean,"eligible_at": string,"from_handle": string,"holder_code": string,"holder_name": string,"i_am_party": boolean,"migration_id": string,"requested_at": string,"to_handle": string,"witness_code": string,"witness_name": string,"witness_statement": string
+            }[]
+                           },
 "fn_pbs_my_awards":
 { Args: Record<PropertyKey, never>; Returns: {
-              "accomplishment": string,"accomplishment_code": string,"award_id": string,"performed_at": string,"serial": string,"stage": string,"vibe": string,"witness_count": number,"witnesses_required": number
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_number": number,"area": string,"award_id": string,"is_capstone": boolean,"open_challenges": number,"performed_at": string,"performed_on": string,"serial": string,"stage": string,"stamped_on": string,"vibe": string,"vibe_color": string,"witness_count": number,"witnesses_required": number
             }[]
                            },
 "fn_pbs_rename_my_holder":
@@ -2889,6 +2977,9 @@ isOneToOne: false
 "fn_pbs_rule_challenge":
 { Args: { "p_challenge": string,"p_ruling": string,"p_uphold": boolean }; Returns: undefined
                            },
+"fn_pbs_set_role":
+{ Args: { "p_grant"?: boolean,"p_handle": string,"p_role": string }; Returns: undefined
+                           },
 "fn_pbs_set_washer_photo":
 { Args: { "p_kind": string,"p_path"?: string,"p_serial": string }; Returns: undefined
                            },
@@ -2897,11 +2988,26 @@ isOneToOne: false
               "claim_code": string,"holder_id": string,"public_code": string
             }[]
                            },
+"fn_pbs_staff_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"granted_at": string,"granted_by_handle": string,"handle": string,"is_me": boolean,"role": string
+            }[]
+                           },
 "fn_pbs_staff_record_witness":
 { Args: { "p_award": string,"p_statement": string,"p_witness_code": string }; Returns: undefined
                            },
 "fn_pbs_stamp":
 { Args: { "p_award": string,"p_initials"?: string,"p_material"?: string,"p_serial": string,"p_stamped_on"?: string }; Returns: string
+                           },
+"fn_pbs_stamp_defaults":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "initials": string,"next_serial": string,"today": string
+            }[]
+                           },
+"fn_pbs_stamp_queue":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "accomplishment": string,"accomplishment_number": number,"area": string,"award_id": string,"evidence_kind": string,"holder_code": string,"holder_name": string,"is_mine": boolean,"logged_at": string,"open_challenges": number,"performed_on": string,"stage": string,"vibe": string,"vibe_color": string,"witness_count": number,"witnesses_required": number
+            }[]
                            },
 "fn_pbs_upsert_accomplishment":
 { Args: { "p_available_from"?: string,"p_available_until"?: string,"p_capstone"?: boolean,"p_code": string,"p_description"?: string,"p_evidence_guidance"?: string,"p_kind"?: string,"p_min_witnesses"?: number,"p_name": string,"p_number"?: number,"p_season_label"?: string,"p_sort"?: number,"p_status"?: string,"p_vibe_code": string }; Returns: undefined
@@ -3029,6 +3135,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_reports":
+{ Args: { "p_open_only"?: boolean }; Returns: {
+              "conversation_id": string,"created_at": string,"details": string,"reason": string,"report_id": string,"reporter_handle": string,"reports_on_target": number,"resolution": string,"reviewed_at": string,"reviewed_by_handle": string,"status": string,"target_id": string,"target_kind": string,"target_label": string,"target_path": string
+            }[]
+                           },
 "fn_request_connection":
 { Args: { "p_other": string }; Returns: {
               "blocked_by": string | null,
@@ -3083,6 +3194,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_review_feedback":
+{ Args: { "p_feedback": string,"p_note"?: string,"p_status": string }; Returns: undefined
+                           },
 "fn_review_join_request":
 { Args: { "p_approve": boolean,"p_org": string,"p_rider": string }; Returns: {
               "created_at": string,
@@ -3170,6 +3284,9 @@ isOneToOne: false
               "avatar_url": string,"display_name": string,"handle": string,"relation": string,"rider_id": string
             }[]
                            },
+"fn_send_feedback":
+{ Args: { "p_app_version"?: string,"p_body": string,"p_device"?: string,"p_kind": string,"p_page"?: string }; Returns: string
+                           },
 "fn_send_message":
 { Args: { "p_body": string,"p_conv": string,"p_kind"?: string,"p_reply_to"?: string }; Returns: {
               "body": string,
@@ -3188,6 +3305,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_set_event_role":
+{ Args: { "p_assign"?: boolean,"p_event": string,"p_handle": string,"p_role": string }; Returns: undefined
+                           },
 "fn_set_event_route":
 { Args: { "p_event": string,"p_geometry": Json,"p_name"?: string,"p_source"?: string }; Returns: {
               "created_at": string,
