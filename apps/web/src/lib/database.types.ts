@@ -2992,7 +2992,7 @@ isOneToOne: false
                            },
 "fn_pbs_award":
 { Args: { "p_award": string }; Returns: {
-              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"award_id": string,"evidence_guidance": string,"evidence_kind": string,"evidence_url": string,"holder_code": string,"holder_name": string,"i_am_staff": boolean,"i_witnessed": boolean,"is_capstone": boolean,"is_mine": boolean,"logged_at": string,"note": string,"open_challenges": number,"performed_on": string,"serial": string,"stage": string,"stamped_on": string,"vibe": string,"vibe_color": string,"witness_block": string,"witness_count": number,"witnesses": Json,"witnesses_required": number
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"award_id": string,"can_edit": boolean,"evidence_guidance": string,"evidence_kind": string,"evidence_url": string,"holder_code": string,"holder_name": string,"i_am_staff": boolean,"i_witnessed": boolean,"is_capstone": boolean,"is_mine": boolean,"last_edited_at": string,"logged_at": string,"note": string,"open_challenges": number,"performed_at": string,"performed_on": string,"serial": string,"stage": string,"stamped_on": string,"vibe": string,"vibe_color": string,"witness_block": string,"witness_count": number,"witnesses": Json,"witnesses_required": number
             }[]
                            },
 "fn_pbs_cancel_migration":
@@ -3024,6 +3024,9 @@ isOneToOne: false
                            },
 "fn_pbs_decide_migration":
 { Args: { "p_approve": boolean,"p_migration": string,"p_note": string }; Returns: undefined
+                           },
+"fn_pbs_edit_award":
+{ Args: { "p_accomplishment_code": string,"p_area"?: string,"p_award": string,"p_evidence_kind"?: string,"p_evidence_url"?: string,"p_note"?: string,"p_performed_at": string }; Returns: undefined
                            },
 "fn_pbs_grant_role":
 { Args: { "p_grant"?: boolean,"p_rider": string,"p_role": string }; Returns: undefined

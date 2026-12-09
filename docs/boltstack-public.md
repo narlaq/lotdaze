@@ -14,6 +14,8 @@ The whole path from "did it" to "proper", in LotDaze:
 1. **Log** (`/me/boltstack/log`, `pages/LogAward.tsx`): pick from the list (search by name or number),
    when, where (town only), proof (someone saw it / video link / both), optional note. Or log it **for a
    friend** by their PB- code — then you're their first witness.
+   Got a detail wrong? **Fix the details** on the award page (`/pbs/a/<id>/edit`) — any of them, until the
+   first vouch (032). The first version stays in the record; the correction is added to it.
 2. **Ask a witness** (`/pbs/a/<award id>`, `pages/AwardPage.tsx`): the award page shows the logged →
    witnessed → stamped steps and, for the holder, a share link + QR code. The award id is the link;
    anyone signed in who has it can open it (`fn_pbs_award`). The note and witness statements show only to

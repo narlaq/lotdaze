@@ -51,6 +51,10 @@ export function AwardPage() {
         {a.evidence_guidance && <div className="muted">What counts for this one: {a.evidence_guidance}</div>}
         {a.note && <div className="muted">Note: {a.note}</div>}
         {a.is_mine && Number(a.open_challenges) > 0 && <div style={{ color: 'var(--stop)', fontWeight: 700 }}>Someone challenged this. A Proper BoltStack admin will rule on it.</div>}
+        {a.last_edited_at && <div className="tiny muted">Details corrected {fmtDate(a.last_edited_at)} — the first version is kept in the record.</div>}
+        {a.can_edit && <Link to={`/pbs/a/${a.award_id}/edit`} className="btn sm" style={{ alignSelf: 'flex-start' }}>Fix the details</Link>}
+        {a.is_mine && !a.can_edit && open && Number(a.witness_count) > 0 && (
+          <div className="tiny muted">Details are locked now that someone vouched for them.</div>)}
       </section>
 
       <section className="stack" aria-label="Witnesses">

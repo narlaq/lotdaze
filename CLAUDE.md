@@ -68,8 +68,9 @@ city-level area only — no legal names, emails, phones, addresses. Keep it that
 ## Proper BoltStack (schema `pbs`) — handle with care
 - It is the **source of truth** for accomplishments. `pbs` is not exposed through the API; everything
   goes through `public.fn_pbs_*`. Never grant API roles access to `pbs` tables.
-- Append-only: awards, witnesses, propers, voids, ledger refuse UPDATE/DELETE. Corrections happen by
-  challenge -> void, never by editing.
+- Append-only: awards, witnesses, propers, voids, award edits, ledger refuse UPDATE/DELETE. Until anyone
+  vouches, the holder corrects details by adding a `pbs.award_edit` row (032; the award reads as its latest
+  edit everywhere via `vw_award_status`); after that, corrections happen by challenge -> void, never by editing.
 - Every pbs insert/update is hash-chained in `pbs.ledger`. `fn_pbs_verify_ledger()` must stay `ok`.
 - Witness and stamper are different functions and must differ from the holder.
 - Staff (platform admin/moderator, PBS admin/stamper) are granted by hand in the SQL Editor by email —
@@ -138,7 +139,9 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   default house rules, blurb); Charity Ride = "Charity / Memorial Ride"; type-specific fields in `event_type_detail`,
   answers in `event_detail` (write `fn_set_event_details`, read `fn_event_details`, which hides `follows_spot` fields
   until the rider can see the spot); lot-permission badge and public numbers skip kinds without lot permission.
-  Scenario test: 398 checks.
+  032: holders fix a logged accomplishment's details (which one, date, town, proof, note) until the first
+  vouch — `fn_pbs_edit_award` appends to `pbs.award_edit` (ledgered), `vw_award_status` reads the latest edit,
+  `fn_pbs_award` returns `can_edit`. Scenario test: 410 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).

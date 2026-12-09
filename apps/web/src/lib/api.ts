@@ -827,6 +827,21 @@ export function useLogAward() {
   })
 }
 
+/** Fix a logged accomplishment — only the stack's owner, only before anyone has vouched (fn_pbs_edit_award, 032).
+ *  The original stays in the record; the award reads as the latest edit. */
+export function useEditAward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { awardId: string; code: string; performedAt: string; evidenceKind: 'eyewitness' | 'video' | 'both'
+                            evidenceUrl?: string; area?: string; note?: string }) =>
+      ok(await supabase.rpc('fn_pbs_edit_award', {
+        p_award: v.awardId, p_accomplishment_code: v.code, p_performed_at: v.performedAt, p_evidence_kind: v.evidenceKind,
+        p_evidence_url: v.evidenceUrl || undefined, p_area: v.area || undefined, p_note: v.note || undefined
+      })),
+    onSuccess: () => qc.invalidateQueries(pbsKeys)
+  })
+}
+
 type PbsEarn =
   | { action: 'witness'; awardId: string; statement?: string }
   | { action: 'staff_witness'; awardId: string; witnessCode: string; statement: string }
