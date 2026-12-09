@@ -3,18 +3,38 @@
 // their PB- code) makes you their first witness. The database checks everything (fn_pbs_log_award):
 // one of each per stack, not in the future, only in its season.
 // Open it with ?code=N001 to have one picked already (the list page links here that way).
+// The same form edits a logged one (/pbs/a/<id>/edit) until someone vouches for it (fn_pbs_edit_award, 032).
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BackIcon } from '../components/Icons'
 import { StageBadge, todayLocal } from '../components/Pbs'
 import { Title } from '../components/Street'
 import { WasherIcon, listNo } from '../components/Washer'
-import { useLogAward, useMe, useMyAwardList, usePbsCatalog, usePbsMe, type CatalogItem } from '../lib/api'
+import { EmptyState } from '../components/Street'
+import { useAward, useEditAward, useLogAward, useMe, useMyAwardList, usePbsCatalog, usePbsMe, type Award, type CatalogItem } from '../lib/api'
 import { errText } from '../lib/format'
 
 type Evidence = 'eyewitness' | 'video' | 'both'
 
-export function LogAward() {
+/** /pbs/a/<id>/edit — loads the award, then the same form in edit mode (or says why it can't be edited). */
+export function EditAward() {
+  const { id = '' } = useParams()
+  const q = useAward(id)
+  if (q.isLoading) return <main className="page no-tabs"><p className="muted">Loading…</p></main>
+  const a = q.data
+  if (!a || !a.can_edit) return (
+    <main className="page no-tabs">
+      <EmptyState scrawl="locked" title="This one can’t be edited now">
+        <p className="muted small">Details can be changed only by the stack’s owner, and only until someone vouches for it.
+          After that, a mistake gets fixed with a challenge.</p>
+      </EmptyState>
+      <Link to={a ? `/pbs/a/${a.award_id}` : '/me/boltstack'} className="btn block">Back</Link>
+    </main>
+  )
+  return <LogAward edit={a} />
+}
+
+export function LogAward({ edit }: { edit?: Award } = {}) {
   const [params] = useSearchParams()
   const nav = useNavigate()
   const { data: me } = useMe()
@@ -22,19 +42,22 @@ export function LogAward() {
   const catalog = usePbsCatalog()
   const mine = useMyAwardList()
   const log = useLogAward()
+  const save = useEditAward()
 
-  const [code, setCode] = useState(params.get('code')?.toUpperCase() ?? '')
+  const [code, setCode] = useState(edit?.accomplishment_code ?? params.get('code')?.toUpperCase() ?? '')
   const [search, setSearch] = useState('')
-  const [day, setDay] = useState(todayLocal())
-  const [area, setArea] = useState(me?.home_area ?? '')
-  const [evidence, setEvidence] = useState<Evidence>('eyewitness')
-  const [url, setUrl] = useState('')
-  const [note, setNote] = useState('')
+  const [day, setDay] = useState(edit?.performed_on ?? todayLocal())
+  const [area, setArea] = useState(edit ? edit.area ?? '' : me?.home_area ?? '')
+  const [evidence, setEvidence] = useState<Evidence>((edit?.evidence_kind as Evidence) ?? 'eyewitness')
+  const [url, setUrl] = useState(edit?.evidence_url ?? '')
+  const [note, setNote] = useState(edit?.note ?? '')
   const [forFriend, setForFriend] = useState(false)
   const [friend, setFriend] = useState('')
 
   // What I already have (anything not voided) can't be logged again for me.
-  const have = useMemo(() => new Map((mine.data ?? []).filter((a) => a.stage !== 'voided').map((a) => [a.accomplishment_code, a.stage])), [mine.data])
+  // (When editing, the one being edited doesn't count against itself.)
+  const have = useMemo(() => new Map((mine.data ?? []).filter((a) => a.stage !== 'voided' && a.award_id !== edit?.award_id)
+    .map((a) => [a.accomplishment_code, a.stage])), [mine.data, edit?.award_id])
   const picked = (catalog.data ?? []).find((c) => c.code === code)
   const groups = useMemo(() => {
     const s = search.trim().toLowerCase()
@@ -60,7 +83,14 @@ export function LogAward() {
 
   const submit = () => {
     // A day in the past is logged at noon that day; today is logged as right now (it can't be in the future).
-    const performedAt = day === todayLocal() ? new Date().toISOString() : new Date(`${day}T12:00`).toISOString()
+    // Editing without changing the day keeps the original time.
+    const performedAt = edit && day === edit.performed_on && edit.performed_at ? edit.performed_at
+      : day === todayLocal() ? new Date().toISOString() : new Date(`${day}T12:00`).toISOString()
+    if (edit) {
+      save.mutate({ awardId: edit.award_id, code: picked!.code, performedAt, evidenceKind: evidence, evidenceUrl: needsUrl ? url.trim() : undefined,
+                    area: area.trim(), note: note.trim() }, { onSuccess: () => nav(`/pbs/a/${edit.award_id}`, { replace: true }) })
+      return
+    }
     log.mutate({ code: picked!.code, performedAt, evidenceKind: evidence, evidenceUrl: needsUrl ? url.trim() : undefined,
                  forHolder: forFriend ? friend.trim() : undefined, area: area.trim(), note: note.trim() },
       { onSuccess: (id) => nav(`/pbs/a/${id}`, { state: { fresh: true } }) })
@@ -68,8 +98,11 @@ export function LogAward() {
 
   return (
     <main className="page no-tabs">
-      <Link to="/me/boltstack" className="row" style={{ textDecoration: 'none', fontWeight: 700, minHeight: 44 }}><BackIcon size={18} />BoltStack</Link>
-      <Title size="lg">Log an accomplishment</Title>
+      <Link to={edit ? `/pbs/a/${edit.award_id}` : '/me/boltstack'} className="row" style={{ textDecoration: 'none', fontWeight: 700, minHeight: 44 }}>
+        <BackIcon size={18} />{edit ? 'Back' : 'BoltStack'}</Link>
+      <Title size="lg">{edit ? 'Fix the details' : 'Log an accomplishment'}</Title>
+      {edit && <p className="small muted" style={{ margin: 0 }}>You can change these until someone vouches for it. The first version stays
+        in the Proper BoltStack record — this adds the correction.</p>}
 
       {!picked ? (
         <section className="stack" aria-label="Pick one">
@@ -107,10 +140,10 @@ export function LogAward() {
             {picked.evidence_guidance && <span className="small muted">What counts as proof: {picked.evidence_guidance}</span>}
             {picked.season_label && <span className="small muted">Season: {picked.season_label}</span>}
           </section>
-          {blockedForMe && <p className="small error" style={{ margin: 0 }}>This one’s already on your stack. Pick another — or log it for a friend.</p>}
+          {blockedForMe && <p className="small error" style={{ margin: 0 }}>This one’s already on your stack. Pick another{edit ? '.' : ' — or log it for a friend.'}</p>}
 
-          <label className="check"><input type="checkbox" checked={forFriend} onChange={(e) => setForFriend(e.target.checked)} />
-            <span>I’m logging this for a friend</span></label>
+          {!edit && <label className="check"><input type="checkbox" checked={forFriend} onChange={(e) => setForFriend(e.target.checked)} />
+            <span>I’m logging this for a friend</span></label>}
           {forFriend && (
             <label className="field"><span className="small muted">Their holder code — you’ll count as their first witness</span>
               <input className="input" value={friend} onChange={(e) => setFriend(e.target.value.toUpperCase())} placeholder="PB-XXXXXXXX" autoCapitalize="characters" /></label>
@@ -138,8 +171,9 @@ export function LogAward() {
           <label className="field"><span className="small muted">Note (optional — only the stack’s owner and Proper BoltStack staff see it)</span>
             <textarea className="input" value={note} maxLength={500} rows={2} onChange={(e) => setNote(e.target.value)} /></label>
 
-          {log.error && <p className="error" role="alert">{errText(log.error)}</p>}
-          <button className="btn paint block" disabled={!canSend || log.isPending}>{log.isPending ? 'Logging…' : 'Log it'}</button>
+          {(edit ? save.error : log.error) && <p className="error" role="alert">{errText(edit ? save.error : log.error)}</p>}
+          <button className="btn paint block" disabled={!canSend || log.isPending || save.isPending}>
+            {edit ? (save.isPending ? 'Saving…' : 'Save changes') : log.isPending ? 'Logging…' : 'Log it'}</button>
         </form>
       )}
     </main>

@@ -379,14 +379,14 @@ isOneToOne: false
                   ]
                 },"event": {
                   Row: {
-                    "area_place_id": number | null,"capacity": number | null,"chat_hide_after_days": number,"cover_url": string | null,"created_at": string,"created_by": string,"description": string | null,"ends_at": string | null,"event_id": string,"event_type_id": number,"general_area": string,"host_org_id": string | null,"host_rider_id": string | null,"house_rules": string | null,"location_requires_rsvp": boolean,"location_reveal_at": string | null,"rsvp_closes_at": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
+                    "area_place_id": number | null,"capacity": number | null,"chat_hide_after_days": number,"cover_url": string | null,"created_at": string,"created_by": string,"delete_reason": string | null,"deleted_at": string | null,"deleted_by": string | null,"description": string | null,"ends_at": string | null,"event_id": string,"event_type_id": number,"general_area": string,"host_org_id": string | null,"host_rider_id": string | null,"house_rules": string | null,"location_requires_rsvp": boolean,"location_reveal_at": string | null,"rsvp_closes_at": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "area_place_id"?: number | null,"capacity"?: number | null,"chat_hide_after_days"?: number,"cover_url"?: string | null,"created_at"?: string,"created_by": string,"description"?: string | null,"ends_at"?: string | null,"event_id"?: string,"event_type_id": number,"general_area": string,"host_org_id"?: string | null,"host_rider_id"?: string | null,"house_rules"?: string | null,"location_requires_rsvp"?: boolean,"location_reveal_at"?: string | null,"rsvp_closes_at"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "area_place_id"?: number | null,"capacity"?: number | null,"chat_hide_after_days"?: number,"cover_url"?: string | null,"created_at"?: string,"created_by": string,"delete_reason"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string | null,"ends_at"?: string | null,"event_id"?: string,"event_type_id": number,"general_area": string,"host_org_id"?: string | null,"host_rider_id"?: string | null,"house_rules"?: string | null,"location_requires_rsvp"?: boolean,"location_reveal_at"?: string | null,"rsvp_closes_at"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Update: {
-                    "area_place_id"?: number | null,"capacity"?: number | null,"chat_hide_after_days"?: number,"cover_url"?: string | null,"created_at"?: string,"created_by"?: string,"description"?: string | null,"ends_at"?: string | null,"event_id"?: string,"event_type_id"?: number,"general_area"?: string,"host_org_id"?: string | null,"host_rider_id"?: string | null,"house_rules"?: string | null,"location_requires_rsvp"?: boolean,"location_reveal_at"?: string | null,"rsvp_closes_at"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "area_place_id"?: number | null,"capacity"?: number | null,"chat_hide_after_days"?: number,"cover_url"?: string | null,"created_at"?: string,"created_by"?: string,"delete_reason"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string | null,"ends_at"?: string | null,"event_id"?: string,"event_type_id"?: number,"general_area"?: string,"host_org_id"?: string | null,"host_rider_id"?: string | null,"house_rules"?: string | null,"location_requires_rsvp"?: boolean,"location_reveal_at"?: string | null,"rsvp_closes_at"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Relationships: [
                     {
@@ -416,6 +416,30 @@ isOneToOne: false
     },{
       foreignKeyName: "event_created_by_fkey"
       columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "event_deleted_by_fkey"
+      columns: ["deleted_by"]
 isOneToOne: false
       referencedRelation: "vw_rider_profile"
       referencedColumns: ["rider_id"]
@@ -2776,6 +2800,9 @@ isOneToOne: false
 "cover_url": string | null,
 "created_at": string,
 "created_by": string,
+"delete_reason": string | null,
+"deleted_at": string | null,
+"deleted_by": string | null,
 "description": string | null,
 "ends_at": string | null,
 "event_id": string,
@@ -2851,6 +2878,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_delete_event":
+{ Args: { "p_event": string,"p_reason"?: string }; Returns: undefined
+                           },
 "fn_delete_message":
 { Args: { "p_message": string }; Returns: undefined
                            },
@@ -2992,7 +3022,7 @@ isOneToOne: false
                            },
 "fn_pbs_award":
 { Args: { "p_award": string }; Returns: {
-              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"award_id": string,"evidence_guidance": string,"evidence_kind": string,"evidence_url": string,"holder_code": string,"holder_name": string,"i_am_staff": boolean,"i_witnessed": boolean,"is_capstone": boolean,"is_mine": boolean,"logged_at": string,"note": string,"open_challenges": number,"performed_on": string,"serial": string,"stage": string,"stamped_on": string,"vibe": string,"vibe_color": string,"witness_block": string,"witness_count": number,"witnesses": Json,"witnesses_required": number
+              "accomplishment": string,"accomplishment_code": string,"accomplishment_description": string,"accomplishment_number": number,"area": string,"award_id": string,"can_edit": boolean,"evidence_guidance": string,"evidence_kind": string,"evidence_url": string,"holder_code": string,"holder_name": string,"i_am_staff": boolean,"i_witnessed": boolean,"is_capstone": boolean,"is_mine": boolean,"last_edited_at": string,"logged_at": string,"note": string,"open_challenges": number,"performed_at": string,"performed_on": string,"serial": string,"stage": string,"stamped_on": string,"vibe": string,"vibe_color": string,"witness_block": string,"witness_count": number,"witnesses": Json,"witnesses_required": number
             }[]
                            },
 "fn_pbs_cancel_migration":
@@ -3024,6 +3054,9 @@ isOneToOne: false
                            },
 "fn_pbs_decide_migration":
 { Args: { "p_approve": boolean,"p_migration": string,"p_note": string }; Returns: undefined
+                           },
+"fn_pbs_edit_award":
+{ Args: { "p_accomplishment_code": string,"p_area"?: string,"p_award": string,"p_evidence_kind"?: string,"p_evidence_url"?: string,"p_note"?: string,"p_performed_at": string }; Returns: undefined
                            },
 "fn_pbs_grant_role":
 { Args: { "p_grant"?: boolean,"p_rider": string,"p_role": string }; Returns: undefined
@@ -3523,6 +3556,9 @@ isOneToOne: false
 "cover_url": string | null,
 "created_at": string,
 "created_by": string,
+"delete_reason": string | null,
+"deleted_at": string | null,
+"deleted_by": string | null,
 "description": string | null,
 "ends_at": string | null,
 "event_id": string,

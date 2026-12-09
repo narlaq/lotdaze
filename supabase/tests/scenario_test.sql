@@ -1787,6 +1787,104 @@ SELECT pg_temp.expect('a rider going on a ride can be a corker',
     (SELECT role FROM event_role WHERE event_id = (SELECT event_id FROM kinds WHERE title = 'Ride for Bigz')), 'corker');
 
 -- =============================================================================
+-- 34. FIXING A LOGGED ACCOMPLISHMENT BEFORE ANYONE VOUCHES (032)
+-- =============================================================================
+SELECT pg_temp.as_rider(:F);
+CREATE TEMP TABLE fix AS SELECT fn_pbs_log_award('N040', now() - interval '1 day', p_area => 'Portage', p_note => 'first try') AS id;
+GRANT SELECT ON fix TO authenticated;
+SELECT pg_temp.expect('fresh: the owner can edit it', (SELECT can_edit FROM fn_pbs_award((SELECT id FROM fix))), true);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect_error('only the stack''s owner edits',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', now())$q$, 'Only the stack''s owner');
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect_error('video proof still needs a link',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', now() - interval '2 days', 'video')$q$, 'needs a link');
+SELECT pg_temp.expect_error('not in the future',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', now() + interval '2 days')$q$, 'future');
+SELECT pg_temp.expect_error('not something already on the stack',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N002', now() - interval '2 days')$q$, 'already on this stack');
+SELECT fn_pbs_edit_award((SELECT id FROM fix), 'n041', now() - interval '2 days', 'video', 'https://example.com/clip', 'Kalamazoo, MI', 'second try');
+SELECT pg_temp.expect('the award reads as edited everywhere: list, page, link, note',
+    (SELECT accomplishment_code || '/' || area FROM fn_pbs_my_awards() WHERE award_id = (SELECT id FROM fix)) || '/'
+    || (SELECT evidence_kind || '/' || evidence_url || '/' || note || '/' || (last_edited_at IS NOT NULL) FROM fn_pbs_award((SELECT id FROM fix))),
+    'N041/Kalamazoo, MI/video/https://example.com/clip/second try/true');
+SELECT pg_temp.expect_error('the edited accomplishment counts as on the stack',
+    $q$SELECT fn_pbs_log_award('N041', now() - interval '1 day')$q$, 'Already logged');
+SELECT pg_temp.expect('…and the old one is free to log again',
+    (SELECT fn_pbs_log_award('N040', now() - interval '1 day') IS NOT NULL), true);
+SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N041', (SELECT performed_at FROM fn_pbs_my_awards() WHERE award_id = (SELECT id FROM fix)),
+    'video', 'https://example.com/clip', 'Kalamazoo, MI', 'second try');
+RESET ROLE;
+SELECT pg_temp.expect('nothing changed → nothing recorded; the original row is untouched; the edit is in the ledger',
+    (SELECT count(*) FROM pbs.award_edit WHERE award_id = (SELECT id FROM fix)) || '/'
+    || (SELECT accomplishment.code || '/' || award.note FROM pbs.award JOIN pbs.accomplishment USING (accomplishment_id) WHERE award_id = (SELECT id FROM fix)) || '/'
+    || (SELECT count(*) FROM pbs.ledger WHERE table_name = 'award_edit' AND row_key = (SELECT id::text FROM fix)),
+    '1/N040/first try/1');
+SELECT pg_temp.expect_error('edits can''t be edited or deleted either',
+    $q$DELETE FROM pbs.award_edit WHERE award_id = (SELECT id FROM fix)$q$, 'append-only');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:D);
+SELECT fn_pbs_witness((SELECT id FROM fix), 'Saw the second try');
+SELECT pg_temp.as_rider(:F);
+SELECT pg_temp.expect('once someone vouches, the details are locked',
+    (SELECT can_edit FROM fn_pbs_award((SELECT id FROM fix))), false);
+SELECT pg_temp.expect_error('…and the database says why',
+    $q$SELECT fn_pbs_edit_award((SELECT id FROM fix), 'N042', now() - interval '2 days')$q$, 'already vouched');
+
+-- =============================================================================
+-- 35. DELETING A CANCELED EVENT (033)
+-- =============================================================================
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Oops Duplicate', now() + interval '3 days', 'Portage, MI', p_visibility => 'public');
+RESET ROLE; CREATE TEMP TABLE dup AS SELECT event_id FROM event WHERE title = 'Oops Duplicate';
+GRANT SELECT ON dup TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM dup), 'going');
+SELECT pg_temp.as_rider(:A);
+SELECT fn_set_event_role((SELECT event_id FROM dup), 'bree636', 'lot_lead');
+SELECT pg_temp.expect_error('cancel first, so guests get the note',
+    $q$SELECT fn_delete_event((SELECT event_id FROM dup))$q$, 'Cancel the event first');
+SELECT FROM fn_post_event_update((SELECT event_id FROM dup), 'Posted it twice, sorry', 'canceled');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('a guest still sees the canceled event and its chat before it''s deleted',
+    (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM vw_my_conversations WHERE event_id = (SELECT event_id FROM dup)), '1/1');
+SELECT pg_temp.expect_error('guests can''t delete it',
+    $q$SELECT fn_delete_event((SELECT event_id FROM dup))$q$, 'Only the event''s hosts');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('the canceled event sits on the host''s hosting list until it''s deleted',
+    (SELECT count(*) FROM vw_my_hosted_events WHERE event_id = (SELECT event_id FROM dup)), 1::bigint);
+SELECT fn_delete_event((SELECT event_id FROM dup));
+SELECT pg_temp.expect('deleted: gone for the host too — event, hosting list',
+    (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM vw_my_hosted_events WHERE event_id = (SELECT event_id FROM dup)), '0/0');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('…and for guests: the event, its chat, and the alert about the job',
+    (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM vw_my_conversations WHERE event_id = (SELECT event_id FROM dup)) || '/'
+    || (SELECT count(*) FROM notification WHERE payload ->> 'event_id' = (SELECT event_id::text FROM dup)), '0/0/0');
+RESET ROLE;
+SELECT pg_temp.expect('nothing is erased: the row stays, with who deleted it',
+    (SELECT (deleted_at IS NOT NULL) || '/' || (deleted_by = (SELECT rider_id FROM ids WHERE handle = 'ace_wheelies')) FROM event WHERE event_id = (SELECT event_id FROM dup)),
+    'true/true');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect_error('deleting twice says it''s gone',
+    $q$SELECT fn_delete_event((SELECT event_id FROM dup))$q$, 'Event not found');
+SELECT FROM fn_create_event('LOT_DAY', 'Spam Lot Day', now() + interval '3 days', 'Portage, MI', p_visibility => 'public');
+SELECT FROM fn_post_event_update((SELECT event_id FROM event WHERE title = 'Spam Lot Day'), 'nvm', 'canceled');
+RESET ROLE; CREATE TEMP TABLE spam AS SELECT event_id FROM event WHERE title = 'Spam Lot Day';
+GRANT SELECT ON spam TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('an app admin deleting someone else''s event says why',
+    $q$SELECT fn_delete_event((SELECT event_id FROM spam))$q$, 'Say why');
+SELECT fn_delete_event((SELECT event_id FROM spam), 'Report: spam event');
+RESET ROLE;
+SELECT pg_temp.expect('the admin''s reason is kept',
+    (SELECT delete_reason FROM event WHERE event_id = (SELECT event_id FROM spam)), 'Report: spam event');
+SET ROLE authenticated;
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

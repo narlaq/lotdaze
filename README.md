@@ -284,6 +284,15 @@ UPDATE public.rider
 SET status = 'active'
 WHERE handle = 'their_handle';
 
+-- Bring back a deleted event (hosts and app admins delete canceled events in the app; nothing is erased).
+-- Its chat stays closed; the host can reschedule it from Edit once it's visible again.
+UPDATE public.event
+SET
+    deleted_at = NULL
+    , deleted_by = NULL
+    , delete_reason = NULL
+WHERE event_id = '<event id>';
+
 -- Take an event down: cancel it the normal way as its host, or as the database owner:
 UPDATE public.event
 SET status = 'canceled'
