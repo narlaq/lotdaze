@@ -17,6 +17,10 @@ architecture and conventions; borrow from it freely (e.g. its messaging design f
   `supabase db push` to the UAT project from `uat` (and to prod from `main`, once it exists) after tests pass.
   The web app deploys from `uat` via Cloudflare Workers Builds.
 - **Every new rule gets an assertion** in `supabase/tests/scenario_test.sql` (`pg_temp.expect`).
+- **Schema map: `docs/schema/`** — every table, view, column, foreign key, policy, trigger and function, how they
+  connect, and where the app uses each one. Generated: after adding a migration, rebuild it with
+  `python3 scripts/schema-docs/build.py` (psql pointed at a database with every migration applied) and commit
+  the pages in the same PR. CI warns when they're stale. New tables go in an area in `AREAS` in that script.
 - Keep all project context in this repo (this file + README) so any Claude session can pick it up.
 
 ## SQL style

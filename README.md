@@ -5,6 +5,8 @@
 Built the same way as Rec'd It: Postgres-first on Supabase, the data model built up from the rider,
 business rules living in the database, and the app as a thin client on top.
 
+**Database map:** [docs/schema](docs/schema/README.md) — every table, column and function, how they connect (diagrams), and where the app uses each one. Generated from the migrations.
+
 ## Data model
 
 ```
