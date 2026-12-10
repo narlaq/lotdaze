@@ -2169,6 +2169,50 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     }
                   ]
+                },"staff_action": {
+                  Row: {
+                    "acted_at": string,"acted_by": string | null,"action": string,"after_row": Json | null,"before_row": Json | null,"reason": string | null,"report_id": string | null,"staff_action_id": string,"target_id": string,"target_kind": string,"target_label": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acted_at"?: string,"acted_by"?: string | null,"action": string,"after_row"?: Json | null,"before_row"?: Json | null,"reason"?: string | null,"report_id"?: string | null,"staff_action_id"?: string,"target_id": string,"target_kind": string,"target_label"?: string | null
+                  }
+                  Update: {
+                    "acted_at"?: string,"acted_by"?: string | null,"action"?: string,"after_row"?: Json | null,"before_row"?: Json | null,"reason"?: string | null,"report_id"?: string | null,"staff_action_id"?: string,"target_id"?: string,"target_kind"?: string,"target_label"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "staff_action_acted_by_fkey"
+      columns: ["acted_by"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "staff_action_acted_by_fkey"
+      columns: ["acted_by"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "staff_action_acted_by_fkey"
+      columns: ["acted_by"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "staff_action_acted_by_fkey"
+      columns: ["acted_by"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "staff_action_report_id_fkey"
+      columns: ["report_id"]
+isOneToOne: false
+      referencedRelation: "report"
+      referencedColumns: ["report_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -2753,7 +2797,24 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "fn_admin_review_conversation":
+            "fn_admin_create":
+{ Args: { "p_entity": string,"p_values": Json }; Returns: Json
+                           },
+"fn_admin_delete":
+{ Args: { "p_entity": string,"p_id": Json,"p_reason": string }; Returns: undefined
+                           },
+"fn_admin_edit":
+{ Args: { "p_entity": string,"p_id": Json,"p_patch": Json,"p_reason"?: string }; Returns: Json
+                           },
+"fn_admin_list":
+{ Args: { "p_entity": string,"p_search"?: string }; Returns: {
+              "id": Json,"label": string,"sub": string
+            }[]
+                           },
+"fn_admin_record":
+{ Args: { "p_entity": string,"p_id": Json }; Returns: Json
+                           },
+"fn_admin_review_conversation":
 { Args: { "p_conv": string,"p_reason": string }; Returns: {
               "body": string,
 "conversation_id": string,
@@ -2771,6 +2832,17 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"fn_admin_rider":
+{ Args: { "p_rider": string }; Returns: Json
+                           },
+"fn_admin_rider_search":
+{ Args: { "p_search": string }; Returns: {
+              "created_at": string,"display_name": string,"handle": string,"open_reports": number,"rider_id": string,"status": string
+            }[]
+                           },
+"fn_admin_spec":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "fn_archive_spot":
 { Args: { "p_archived"?: boolean,"p_spot": string }; Returns: undefined
                            },
@@ -3004,6 +3076,9 @@ isOneToOne: false
 "fn_mark_read":
 { Args: { "p_conv": string }; Returns: undefined
                            },
+"fn_moderate":
+{ Args: { "p_action": string,"p_reason": string,"p_report"?: string,"p_target_id": string,"p_target_kind": string }; Returns: undefined
+                           },
 "fn_moderator_read_chat":
 { Args: { "p_conv": string,"p_reason": string }; Returns: {
               "body": string,"created_at": string,"deleted_at": string,"edited_at": string,"kind": string,"message_id": string,"sender_handle": string
@@ -3016,6 +3091,11 @@ isOneToOne: false
                            },
 "fn_my_staff":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"fn_my_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "reason": string,"since": string,"status": string
+            }[]
                            },
 "fn_pbs_answer_migration":
 { Args: { "p_confirm": boolean,"p_migration": string }; Returns: undefined
@@ -3162,6 +3242,11 @@ isOneToOne: false
               "avatar_url": string,"display_name": string,"handle": string,"relation": string,"rider_id": string
             }[]
                            },
+"fn_platform_staff_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "granted_at": string,"granted_by_handle": string,"handle": string,"is_me": boolean,"rider_id": string,"role": string
+            }[]
+                           },
 "fn_post_event_update":
 { Args: { "p_body": string,"p_event": string,"p_kind"?: string }; Returns: {
               "body": string,
@@ -3256,7 +3341,7 @@ isOneToOne: false
       } },
 "fn_reports":
 { Args: { "p_open_only"?: boolean }; Returns: {
-              "conversation_id": string,"created_at": string,"details": string,"reason": string,"report_id": string,"reporter_handle": string,"reports_on_target": number,"resolution": string,"reviewed_at": string,"reviewed_by_handle": string,"status": string,"target_id": string,"target_kind": string,"target_label": string,"target_path": string
+              "author_handle": string,"author_id": string,"author_status": string,"conversation_id": string,"created_at": string,"details": string,"reason": string,"report_id": string,"reporter_handle": string,"reports_on_target": number,"resolution": string,"reviewed_at": string,"reviewed_by_handle": string,"status": string,"target_id": string,"target_kind": string,"target_label": string,"target_path": string,"target_state": string
             }[]
                            },
 "fn_request_connection":
@@ -3477,6 +3562,9 @@ isOneToOne: false
 "fn_set_org_stats_sharing":
 { Args: { "p_org": string,"p_share": boolean }; Returns: undefined
                            },
+"fn_set_platform_role":
+{ Args: { "p_grant"?: boolean,"p_handle": string,"p_role": string }; Returns: undefined
+                           },
 "fn_set_spot_host":
 { Args: { "p_allowed"?: boolean,"p_rider": string,"p_spot": string }; Returns: undefined
                            },
@@ -3499,6 +3587,11 @@ isOneToOne: false
       } },
 "fn_show_crew_on_profile":
 { Args: { "p_org": string,"p_show": boolean }; Returns: undefined
+                           },
+"fn_staff_actions":
+{ Args: { "p_target_id"?: string,"p_target_kind"?: string }; Returns: {
+              "acted_at": string,"acted_by_handle": string,"action": string,"after_row": Json,"before_row": Json,"reason": string,"report_id": string,"staff_action_id": string,"target_id": string,"target_kind": string,"target_label": string
+            }[]
                            },
 "fn_start_dm":
 { Args: { "p_other": string }; Returns: {

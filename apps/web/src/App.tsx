@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { TabBar } from './components/TabBar'
-import { useMe } from './lib/api'
+import { useMe, useMyStatus } from './lib/api'
 import { errText } from './lib/format'
 import { supabase } from './lib/supabase'
 import { About } from './pages/About'
@@ -36,7 +36,10 @@ import { AwardPage } from './pages/AwardPage'
 import { EditAward, LogAward } from './pages/LogAward'
 import { PbsCatalog } from './pages/PbsCatalog'
 import { PbsStaff } from './pages/PbsStaff'
-import { Admin } from './pages/Admin'
+import { Admin, AdminFeedback, AdminReports } from './pages/Admin'
+import { AdminData, AdminDataTable } from './pages/AdminData'
+import { AdminRider, AdminRiders } from './pages/AdminRiders'
+import { AdminLog, AdminStaff } from './pages/AdminStaff'
 import { Feedback } from './pages/Feedback'
 import { Stats } from './pages/Stats'
 
@@ -111,6 +114,14 @@ function Shell() {
         <Route path="/pbs/staff" element={<PbsStaff />} />
         <Route path="/me/feedback" element={<Feedback />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/reports" element={<AdminReports />} />
+        <Route path="/admin/riders" element={<AdminRiders />} />
+        <Route path="/admin/riders/:id" element={<AdminRider />} />
+        <Route path="/admin/log" element={<AdminLog />} />
+        <Route path="/admin/feedback" element={<AdminFeedback />} />
+        <Route path="/admin/data" element={<AdminData />} />
+        <Route path="/admin/data/:entity" element={<AdminDataTable />} />
+        <Route path="/admin/staff" element={<AdminStaff />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/me/spots" element={<MySpots />} />
         <Route path="/spots/:id" element={<SpotPage />} />
@@ -125,10 +136,28 @@ function Shell() {
   )
 }
 
+/** A suspended (or closed) account: say so, with the moderators' note, instead of offering to make a profile. */
+function AccountBlocked({ status, reason, since }: { status: string; reason: string | null; since: string | null }) {
+  return (
+    <div className="app"><main className="page no-tabs">
+      <h1 className="tag lg">{status === 'suspended' ? 'Account suspended' : 'Account closed'}</h1>
+      {status === 'suspended' ? <>
+        <p style={{ margin: 0 }}>LotDaze moderators suspended this account{since ? ` on ${new Date(since).toLocaleDateString()}` : ''}. While it’s
+          suspended you can’t see events, chats or riders.</p>
+        {reason && <div className="card small" style={{ whiteSpace: 'pre-wrap' }}><b>Their note:</b> {reason}</div>}
+        <p className="small muted" style={{ margin: 0 }}>If you think this is a mistake, reach out to the LotDaze team.</p>
+      </> : <p style={{ margin: 0 }}>This account was closed.</p>}
+      <button className="btn block" onClick={() => supabase.auth.signOut()}>Sign out</button>
+    </main></div>
+  )
+}
+
 function Gate() {
   const session = useSession()
   const me = useMe()
-  if (session === undefined || (session && me.isLoading)) return <div className="app"><p className="page muted">Loading…</p></div>
+  const noProfile = !!session && !me.isLoading && !me.error && !me.data
+  const status = useMyStatus(noProfile)
+  if (session === undefined || (session && me.isLoading) || (noProfile && status.isLoading)) return <div className="app"><p className="page muted">Loading…</p></div>
   if (!session) return (
     <Routes>
       <Route path="/about" element={<div className="app"><About /></div>} />
@@ -150,6 +179,7 @@ function Gate() {
       </div>
     </main></div>
   )
+  if (!me.data && status.data && status.data.status !== 'active') return <AccountBlocked {...status.data} />
   if (!me.data) return (
     <Routes>
       <Route path="/about" element={<div className="app"><About /></div>} />
