@@ -201,7 +201,7 @@ function StaffLinks() {
   return (
     <section className="card stack" aria-label="Staff" style={{ borderStyle: 'dashed' }}>
       <b>Staff</b>
-      {s.platform.length > 0 && <Link to="/admin">{s.platform.includes('app_admin') ? 'Reports + tester feedback' : 'Reports'} →</Link>}
+      {s.platform.length > 0 && <Link to="/admin">{s.platform.includes('app_admin') ? 'Admin panel: reports, riders, feedback, data, staff' : 'Moderation: reports, riders, log'} →</Link>}
       {s.pbs.length > 0 && <Link to="/pbs/staff">Proper BoltStack: {s.pbs.includes('pbs_admin') ? 'stamp queue, challenges, moves, staff' : 'stamp queue'} →</Link>}
     </section>
   )
@@ -224,6 +224,7 @@ function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
     case 'event_role': text = <>You’re <b>{jobLabel(p.role ?? '')}</b> at <b>{p.title}</b>.</>; to = `/e/${p.event_id}`; break
     case 'feedback_update': text = <>Your feedback (“{p.excerpt}”) is now <b>{FEEDBACK_STATUS[p.status ?? ''] ?? p.status}</b>{p.note ? <>: {p.note}</> : '.'}</>
       to = '/me/feedback'; break
+    case 'moderator_note': text = <>A note from the LotDaze moderators: <b>{p.note}</b></>; to = '/me'; break
     case 'pbs_witnessed': text = p.stage === 'witnessed'
         ? <>{what} is witnessed ✓ — find a stamper to make it a proper.</>
         : <>Someone vouched for {what} ({p.witness_count} of {p.witnesses_required}).</>

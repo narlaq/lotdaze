@@ -1885,6 +1885,181 @@ SELECT pg_temp.expect('the admin''s reason is kept',
 SET ROLE authenticated;
 
 -- =============================================================================
+-- 36. THE ADMIN PANEL (034): acting on reports, riders, staff, the action log, the data editor
+-- =============================================================================
+-- Acting on a report takes a moderator, a reason, and an action that fits the target.
+SELECT pg_temp.as_rider(:C);
+CREATE TEMP TABLE rep_jay AS SELECT (fn_report('rider', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'harassment', 'threats in DMs')).report_id;
+GRANT SELECT ON rep_jay TO authenticated;
+SELECT pg_temp.expect_error('riders can''t moderate',
+    $q$SELECT fn_moderate('suspend', 'rider', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'threats')$q$, 'Moderators only');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('the queue names the rider behind a reported message, and that it''s still up',
+    (SELECT author_handle || ' / ' || target_state FROM fn_reports() WHERE target_kind = 'message' LIMIT 1),
+    'ace_wheelies / visible');
+SELECT pg_temp.expect_error('every action needs a reason',
+    $q$SELECT fn_moderate('suspend', 'rider', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), '  ')$q$, 'Say why');
+SELECT pg_temp.expect_error('the action has to fit the target',
+    $q$SELECT fn_moderate('suspend', 'event', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'threats')$q$, 'is for a rider');
+SELECT pg_temp.expect_error('moderators can''t suspend themselves',
+    $q$SELECT fn_moderate('suspend', 'rider', fn_me(), 'testing')$q$, 'yourself');
+SELECT pg_temp.expect_error('…or other staff',
+    $q$SELECT fn_moderate('suspend', 'rider', (SELECT rider_id FROM ids WHERE handle = 'eve.wrench'), 'testing')$q$, 'Staff can''t be suspended');
+SELECT fn_moderate('suspend', 'rider', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'Threats in DMs; see report', (SELECT report_id FROM rep_jay));
+SELECT pg_temp.expect('suspending from a report closes it, saying what was done',
+    (SELECT status || ': ' || resolution FROM fn_reports(false) WHERE report_id = (SELECT report_id FROM rep_jay)),
+    'actioned: Account suspended: Threats in DMs; see report');
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('a suspended rider has no profile in the app…', (SELECT fn_me() IS NULL), true);
+SELECT pg_temp.expect('…but the app can tell them why',
+    (SELECT status || ': ' || reason FROM fn_my_status()), 'suspended: Threats in DMs; see report');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('suspending twice says so',
+    $q$SELECT fn_moderate('suspend', 'rider', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'again')$q$, 'already suspended');
+SELECT fn_moderate('unsuspend', 'rider', (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'Appeal accepted');
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('lifted: back in, and no reason shown', (SELECT status || '/' || COALESCE(reason, '-') FROM fn_my_status()), 'active/-');
+SELECT pg_temp.as_rider(:D);
+SELECT fn_moderate('warn', 'rider', (SELECT rider_id FROM ids WHERE handle = 'bree636'), 'Keep the DMs friendly, please');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('a warning reaches the rider as an alert with the note',
+    (SELECT payload ->> 'note' FROM notification WHERE kind = 'moderator_note'), 'Keep the DMs friendly, please');
+
+-- Removing a reported message.
+SELECT pg_temp.as_rider(:D);
+SELECT fn_moderate('remove_message', 'message', (SELECT message_id FROM some_msg), 'Spam link',
+    (SELECT report_id FROM fn_reports() WHERE target_kind = 'message' LIMIT 1));
+SELECT pg_temp.expect('the message is removed and its report closed',
+    (SELECT target_state || ' / ' || status || ': ' || resolution FROM fn_reports(false) WHERE target_kind = 'message' LIMIT 1),
+    'removed / actioned: Message removed: Spam link');
+RESET ROLE;
+SELECT pg_temp.expect('a removed message keeps its row, marked deleted',
+    (SELECT deleted_at IS NOT NULL FROM message WHERE message_id = (SELECT message_id FROM some_msg)), true);
+SET ROLE authenticated;
+
+-- Taking an event down: canceled (guests are told) and hidden; it can come back.
+SELECT pg_temp.as_rider(:A);
+SELECT FROM fn_create_event('LOT_DAY', 'Sketchy Lot Day', now() + interval '4 days', 'Portage, MI', p_visibility => 'public');
+RESET ROLE; CREATE TEMP TABLE sketchy AS SELECT event_id FROM event WHERE title = 'Sketchy Lot Day';
+GRANT SELECT ON sketchy TO authenticated; SET ROLE authenticated;
+SELECT pg_temp.as_rider(:B);
+SELECT FROM fn_submit_rsvp((SELECT event_id FROM sketchy), 'going');
+SELECT pg_temp.as_rider(:D);
+SELECT fn_moderate('take_down_event', 'event', (SELECT event_id FROM sketchy), 'Street takeover on a public road');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('taken down: gone for guests', (SELECT count(*) FROM event WHERE event_id = (SELECT event_id FROM sketchy)), 0::bigint);
+RESET ROLE;
+SELECT pg_temp.expect('…canceled with a note from the moderators, and the reason kept',
+    (SELECT status || ' / ' || delete_reason FROM event WHERE event_id = (SELECT event_id FROM sketchy)) || ' / '
+    || (SELECT body FROM event_update WHERE event_id = (SELECT event_id FROM sketchy) AND update_kind = 'canceled'),
+    'canceled / Street takeover on a public road / Canceled by LotDaze moderators.');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:D);
+SELECT fn_moderate('restore_event', 'event', (SELECT event_id FROM sketchy), 'Host showed the lot owner''s OK');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('restored: visible again, still canceled',
+    (SELECT status::text FROM event WHERE event_id = (SELECT event_id FROM sketchy)), 'canceled');
+
+-- Hiding a crew.
+SELECT pg_temp.as_rider(:D);
+SELECT fn_moderate('hide_crew', 'org', (SELECT org_id FROM org WHERE slug = 'gus-crew'), 'Crew bio doxxes a rider');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('a hidden crew is gone for riders', (SELECT count(*) FROM org WHERE slug = 'gus-crew'), 0::bigint);
+SELECT pg_temp.as_rider(:D);
+RESET ROLE; CREATE TEMP TABLE gus_crew AS SELECT org_id FROM org WHERE slug = 'gus-crew'; GRANT SELECT ON gus_crew TO authenticated; SET ROLE authenticated;
+SELECT fn_moderate('restore_crew', 'org', (SELECT org_id FROM gus_crew), 'Bio fixed');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('…and back when restored', (SELECT count(*) FROM org WHERE slug = 'gus-crew'), 1::bigint);
+
+-- Looking riders up, and the log.
+SELECT pg_temp.expect_error('only staff look riders up', $q$SELECT * FROM fn_admin_rider_search('bree')$q$, 'Moderators only');
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('rider search matches handles, the exact one first',
+    (SELECT string_agg(handle, ',') FROM fn_admin_rider_search('@bree636')), 'bree636');
+SELECT pg_temp.expect('a rider''s page shows reports about them and what staff did',
+    (SELECT (fn_admin_rider((SELECT rider_id FROM ids WHERE handle = 'jay_new')) -> 'reports_about' -> 0 ->> 'status') || ' / '
+        || (SELECT string_agg(action ->> 'action', ',') FROM jsonb_array_elements(fn_admin_rider((SELECT rider_id FROM ids WHERE handle = 'jay_new')) -> 'actions') action)),
+    'actioned / unsuspend,suspend');
+SELECT pg_temp.expect('the action log keeps every action with who and why',
+    (SELECT count(*) || ' / ' || bool_and(acted_by_handle = 'dre_stoppies' AND reason IS NOT NULL) FROM fn_staff_actions()), '8 / true');
+SELECT pg_temp.expect('…and filters to one target',
+    (SELECT string_agg(action, ',' ORDER BY acted_at) FROM fn_staff_actions('event', (SELECT event_id::text FROM sketchy))),
+    'take_down_event,restore_event');
+
+-- Platform staff, by handle.
+SELECT pg_temp.expect_error('moderators don''t manage staff', 'SELECT * FROM fn_platform_staff_list()', 'App admins only');
+SELECT pg_temp.as_rider(:E);
+SELECT fn_set_platform_role('@cole.12oclock', 'moderator');
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('a new moderator gets the role', (SELECT fn_my_staff() ->> 'platform'), '["moderator"]');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect('the staff list shows roles by handle, with who granted them',
+    (SELECT string_agg(handle || ':' || role || ':' || COALESCE(granted_by_handle, '-'), ',' ORDER BY role, handle) FROM fn_platform_staff_list()),
+    'eve.wrench:app_admin:-,cole.12oclock:moderator:eve.wrench,dre_stoppies:moderator:-');
+SELECT fn_set_platform_role('cole.12oclock', 'moderator', false);
+SELECT pg_temp.expect('…and removing it takes it away', (SELECT count(*) FROM fn_platform_staff_list() WHERE handle = 'cole.12oclock'), 0::bigint);
+SELECT pg_temp.expect_error('an app admin can''t remove their own app admin role',
+    $q$SELECT fn_set_platform_role('eve.wrench', 'app_admin', false)$q$, 'own app admin');
+SELECT pg_temp.expect_error('roles are only moderator and app_admin',
+    $q$SELECT fn_set_platform_role('bree636', 'owner')$q$, 'moderator or app_admin');
+
+-- The data editor: only what the spec lists, only for app admins, every change logged.
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect_error('moderators don''t get the data editor', $q$SELECT * FROM fn_admin_list('event_type')$q$, 'App admins only');
+SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('only entities in the spec', $q$SELECT * FROM fn_admin_list('platform_staff')$q$, 'Unknown entity');
+SELECT pg_temp.expect('search finds a kind of event, keyed by its id',
+    (SELECT label || ' ' || (id ? 'event_type_id') FROM fn_admin_list('event_type', 'memorial')), 'Charity / Memorial Ride true');
+SELECT pg_temp.expect('search text is data, not SQL',
+    (SELECT count(*) FROM fn_admin_list('event_type', $s$' OR 1=1 --$s$)), 0::bigint);
+CREATE TEMP TABLE charity_id AS SELECT id FROM fn_admin_list('event_type', 'memorial');
+SELECT fn_admin_edit('event_type', (SELECT id FROM charity_id), '{"blurb": "Ride for a cause or for someone we lost", "jobs": ["road_captain", "sweep", "corker"], "code": "HACKED"}');
+SELECT pg_temp.expect('an edit changes spec fields (lists too) and ignores anything else',
+    (SELECT blurb || ' / ' || array_to_string(jobs, ',') || ' / ' || code FROM event_type WHERE event_type_id = CAST ((SELECT id ->> 'event_type_id' FROM charity_id) AS SMALLINT)),
+    'Ride for a cause or for someone we lost / road_captain,sweep,corker / CHARITY');
+SELECT pg_temp.expect_error('a patch with nothing editable is refused',
+    $q$SELECT fn_admin_edit('event_type', (SELECT id FROM charity_id), '{"code": "HACKED"}')$q$, 'Nothing that can be changed');
+SELECT pg_temp.expect_error('the table''s own rules still apply',
+    $q$SELECT fn_admin_edit('event_type', (SELECT id FROM charity_id), '{"jobs": ["bouncer"]}')$q$, 'event_type_jobs_check');
+SELECT pg_temp.expect('the record shows its values and its history, before and after',
+    (SELECT (rec -> 'values' ->> 'blurb') || ' / ' || (rec -> 'history' -> 0 ->> 'action') || ' by ' || (rec -> 'history' -> 0 ->> 'by')
+        || ' / ' || (rec -> 'history' -> 0 -> 'after' ->> 'blurb' <> rec -> 'history' -> 0 -> 'before' ->> 'blurb')
+     FROM (SELECT fn_admin_record('event_type', (SELECT id FROM charity_id)) AS rec) record),
+    'Ride for a cause or for someone we lost / edit by eve.wrench / true');
+SELECT fn_admin_edit('app_setting', '{"key": "stats_min_events_per_cell"}', '{"value": 2}');
+RESET ROLE;
+SELECT pg_temp.expect('settings take JSON values', (SELECT value FROM app_setting WHERE key = 'stats_min_events_per_cell'), CAST ('2' AS JSONB));
+SET ROLE authenticated; SELECT pg_temp.as_rider(:E);
+SELECT fn_admin_edit('app_setting', '{"key": "stats_min_events_per_cell"}', '{"value": 1}');
+SELECT pg_temp.expect_error('settings aren''t created here',
+    $q$SELECT fn_admin_create('app_setting', '{"value": 1}')$q$, 'aren''t made here');
+SELECT pg_temp.expect_error('a new row names its required fields',
+    $q$SELECT fn_admin_create('riding_style', '{"code": "drift"}')$q$, 'Fill in: Name');
+CREATE TEMP TABLE drift AS SELECT fn_admin_create('riding_style', '{"code": "drift", "name": "Drift"}') -> 'id' AS id;
+SELECT pg_temp.expect_error('duplicates are refused in plain words',
+    $q$SELECT fn_admin_create('riding_style', '{"code": "drift", "name": "Drift again"}')$q$, 'already one');
+RESET ROLE;
+INSERT INTO rider_riding_style (rider_id, riding_style_id) SELECT rider_id, CAST ((SELECT id ->> 'riding_style_id' FROM drift) AS SMALLINT) FROM ids WHERE handle = 'bree636';
+SET ROLE authenticated; SELECT pg_temp.as_rider(:E);
+SELECT pg_temp.expect_error('deleting says why',
+    $q$SELECT fn_admin_delete('riding_style', (SELECT id FROM drift), '')$q$, 'Say why');
+SELECT pg_temp.expect_error('a style riders picked can''t be deleted',
+    $q$SELECT fn_admin_delete('riding_style', (SELECT id FROM drift), 'Not a real style')$q$, 'Still in use');
+SELECT pg_temp.expect_error('kinds of event can''t be deleted here',
+    $q$SELECT fn_admin_delete('event_type', (SELECT id FROM charity_id), 'nope')$q$, 'aren''t deleted here');
+CREATE TEMP TABLE new_detail AS SELECT fn_admin_create('event_type_detail',
+    jsonb_build_object('event_type_id', (SELECT id -> 'event_type_id' FROM charity_id), 'key', 'in_memory_of', 'label', 'In memory of', 'kind', 'text')) -> 'id' AS id;
+SELECT pg_temp.expect('a new extra field joins its kind of event, keyed by both columns',
+    (SELECT (id ? 'event_type_id') || ' ' || (id ->> 'key') FROM new_detail), 'true in_memory_of');
+SELECT fn_admin_edit('event_type_detail', (SELECT id FROM new_detail), '{"label": "Riding in memory of", "key": "renamed"}');
+SELECT fn_admin_delete('event_type_detail', (SELECT id FROM new_detail), 'Testing the editor');
+SELECT pg_temp.expect('create, edit (key unchanged), delete — all in the log',
+    (SELECT string_agg(action, ',' ORDER BY acted_at) FROM fn_staff_actions('event_type_detail')), 'create,edit,delete');
+SELECT pg_temp.expect('the deleted field''s last values are kept in the log',
+    (SELECT before_row ->> 'key' || ' / ' || (before_row ->> 'label') FROM fn_staff_actions('event_type_detail') WHERE action = 'delete'),
+    'in_memory_of / Riding in memory of');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

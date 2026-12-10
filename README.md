@@ -5,6 +5,8 @@
 Built the same way as Rec'd It: Postgres-first on Supabase, the data model built up from the rider,
 business rules living in the database, and the app as a thin client on top.
 
+**Database map:** [docs/schema](docs/schema/README.md) — every table, column and function, how they connect (diagrams), and where the app uses each one. Generated from the migrations.
+
 ## Data model
 
 ```
@@ -84,7 +86,8 @@ says "act as rider X." Blocks hide events, profiles, garages, and attendee rows 
 | Orgs | `fn_create_org`, `fn_join_org`, `fn_invite_to_org`, `fn_review_join_request`, `fn_set_member_role`, `fn_leave_org`, `fn_remove_member` |
 | Events | `fn_create_event` (`p_spot_id` = a saved spot), `fn_update_event`, `fn_invite_to_event`, `fn_submit_rsvp` (pass `p_ack_rules`), `fn_check_in`, `fn_post_event_update`, `fn_file_event_report` |
 | Messaging | `fn_start_dm`, `fn_respond_dm_request`, `fn_send_message`, `fn_delete_message`, `fn_mark_read`, `fn_set_muted`, `fn_report` |
-| Moderation | `fn_review_report`, `fn_admin_review_conversation` (logged) |
+| Moderation | `fn_reports`, `fn_review_report`, `fn_moderator_read_chat` (logged), `fn_moderate`, `fn_admin_rider_search`, `fn_admin_rider`, `fn_staff_actions`, `fn_my_status` |
+| App admin | `fn_platform_staff_list`, `fn_set_platform_role`, `fn_feedback_list`, `fn_review_feedback`, `fn_admin_spec`, `fn_admin_list`, `fn_admin_record`, `fn_admin_edit`, `fn_admin_create`, `fn_admin_delete` |
 | Proper BoltStack | `fn_pbs_create_my_holder`, `fn_pbs_claim_holder`, `fn_pbs_log_award`, `fn_pbs_witness`, `fn_pbs_stamp`, `fn_pbs_challenge`, `fn_pbs_request_migration`, `fn_pbs_answer_migration`, `fn_pbs_my_awards`, `fn_rider_propers`, `fn_pbs_set_washer_photo`, `fn_pbs_washer_photo_rights` |
 | PBS staff | `fn_pbs_staff_create_holder`, `fn_pbs_staff_record_witness`, `fn_pbs_rule_challenge`, `fn_pbs_decide_migration`, `fn_pbs_upsert_vibe`, `fn_pbs_upsert_accomplishment`, `fn_pbs_grant_role` |
 | Public (no login) | `fn_pbs_verify_washer`, `fn_pbs_washer`, `fn_pbs_holder_stack`, `fn_pbs_catalog`, `fn_pbs_ledger_head`, `fn_pbs_verify_ledger`, `fn_public_stats` |
@@ -185,7 +188,8 @@ installed app on a phone, where links tend to open in the wrong browser); the li
 ## Granting staff (platform admin, moderators, Proper BoltStack admin/stampers)
 
 Staff roles are granted **by hand in the Supabase SQL Editor, keyed by the account's email** — never in
-a migration. This repo is public: emails, and which handle is an admin, don't belong in it. Every grant
+a migration. (Once there's an app admin, platform roles can also be added and removed in the app: Me → Staff →
+Staff, by handle, logged in `staff_action`. Proper BoltStack roles stay here and on the BoltStack staff page.) This repo is public: emails, and which handle is an admin, don't belong in it. Every grant
 is still recorded (`audit_log` for `platform_staff`, the hash-chained `pbs.ledger` for `pbs.staff`).
 
 The account must have finished sign-up (picked a handle) first. Check, then grant (SQL in the
@@ -266,38 +270,33 @@ To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs
 
 ## Moderation
 
-Moderators work the reports queue in the app (Me → Staff → Reports): see what was reported and why, open
-the rider/event/crew, read a reported chat (every read is written to `audit_log` with the report id),
-and close the report with what was done — the reporter sees that note. App admins also get tester
-feedback there and can delete a spot or a permission record from its spot page.
+Platform staff work in the app: **Me → Staff** (`/admin`). Nothing here needs the SQL Editor any more.
 
-Stronger actions are SQL Editor only for now:
+| Page | Who | What |
+|---|---|---|
+| Reports | moderators, app admins | What was reported, by whom, why, and who's behind it. Act on it right there — warn or suspend that rider, remove the message, take the event down, hide the crew — with a reason. Acting closes the report with what was done (the reporter sees it). Or dismiss it, or close it as handled another way. Reading a reported chat is a button; every read is logged with the report id. |
+| Riders | moderators, app admins | Look anyone up by handle or name: status, staff roles, reports about them or their posts, and everything staff did about them. Warn, suspend, lift a suspension. |
+| Action log | moderators, app admins | Every action and data edit: what, on what, who, why — and for edits, each field before and after. |
+| Tester feedback | app admins | Set a status, reply; the tester sees it and gets an alert. |
+| Data editor | app admins | Kinds of event and their extra fields, riding styles, app settings, and fixing the wording on a rider profile, crew or event. |
+| Staff | app admins | Add or remove moderators and app admins by handle. You can't remove your own app admin role. |
 
-```sql
--- Suspend a rider: they're locked out of everything (fn_me() only returns active riders).
-UPDATE public.rider
-SET status = 'suspended'
-WHERE handle = 'their_handle';
+How the actions work (all in `fn_moderate`, migration 034; every one needs a reason and lands in `staff_action`):
+- **Suspend**: `rider.status = 'suspended'` — `fn_me()` only returns active riders, so they're locked out of
+  everything. Signing in shows "Account suspended" with the moderator's note (`fn_my_status`). Staff can't be
+  suspended (take the role away first), and nobody can suspend themselves.
+- **Warn**: a `moderator_note` alert on their Me page with the note.
+- **Remove message**: sets `message.deleted_at`; the row stays.
+- **Take an event down**: cancels it if needed (guests get a "Canceled by LotDaze moderators." update), then
+  the 033 delete — hidden for everyone, chat closed, its alerts cleared. **Restore** brings it back, still canceled.
+- **Hide / restore a crew**: `org.status` suspended / active.
 
--- Lift it.
-UPDATE public.rider
-SET status = 'active'
-WHERE handle = 'their_handle';
+The data editor only reaches what `fn_admin_spec()` lists (tables and columns), and the table's own CHECK rules
+still apply. **Changes made there live only in that database** — they aren't migrations. That's fine for UAT
+today; when production exists, either make the same change there through its own editor or write it as a
+migration so both match.
 
--- Bring back a deleted event (hosts and app admins delete canceled events in the app; nothing is erased).
--- Its chat stays closed; the host can reschedule it from Edit once it's visible again.
-UPDATE public.event
-SET
-    deleted_at = NULL
-    , deleted_by = NULL
-    , delete_reason = NULL
-WHERE event_id = '<event id>';
-
--- Take an event down: cancel it the normal way as its host, or as the database owner:
-UPDATE public.event
-SET status = 'canceled'
-WHERE event_id = '<event id from the report>';
-```
+The first app admin is still granted in the SQL Editor (see "Granting staff"); after that, use the Staff page.
 
 ## Next up
 

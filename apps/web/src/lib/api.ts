@@ -731,7 +731,7 @@ export function useSpotAction() {
 // ---------- Notifications (spot shared with me, a permission running out, a report due) ----------
 export type Notice = Tables<'notification'>
 /** The alerts the Me page knows how to show (see NoticeRow in pages/Me.tsx). */
-export const NOTICE_KINDS = ['spot_shared', 'spot_permission_expiring', 'event_report_due', 'event_role', 'feedback_update',
+export const NOTICE_KINDS = ['spot_shared', 'spot_permission_expiring', 'event_report_due', 'event_role', 'feedback_update', 'moderator_note',
   'pbs_witnessed', 'pbs_stamped', 'pbs_challenged', 'pbs_challenge_ruled', 'pbs_migration_requested', 'pbs_migration_completed', 'pbs_migration_rejected']
 export const useNotifications = () =>
   useQuery({
@@ -1149,6 +1149,143 @@ export function useReviewFeedback() {
     mutationFn: async (v: { id: string; status: string; note?: string }) =>
       ok(await supabase.rpc('fn_review_feedback', { p_feedback: v.id, p_status: v.status, p_note: v.note || undefined })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['feedback'] })
+  })
+}
+
+// =============================================================================
+// Admin panel (034): acting on reports, riders, platform staff, the action log, the data editor
+// =============================================================================
+/** Why the app can't load my profile: 'suspended' (with the moderators' note) or 'deleted'. No row = no profile yet. */
+export const useMyStatus = (enabled: boolean) =>
+  useQuery({ queryKey: ['my-status'], enabled, queryFn: async () => ok(await supabase.rpc('fn_my_status'))[0] ?? null })
+
+export type ModAction = 'warn' | 'suspend' | 'unsuspend' | 'remove_message' | 'take_down_event' | 'restore_event' | 'hide_crew' | 'restore_crew'
+export type ModTarget = 'rider' | 'message' | 'event' | 'org'
+/** What each action is called on screen, what it's done to, and what it does — the moderator reads this before acting. */
+export const MOD_ACTIONS: Record<ModAction, { kind: ModTarget; label: string; does: string; danger?: boolean }> = {
+  warn: { kind: 'rider', label: 'Warn', does: 'They get an alert with your note.' },
+  suspend: { kind: 'rider', label: 'Suspend', does: 'They’re locked out of everything until it’s lifted. They see your note.', danger: true },
+  unsuspend: { kind: 'rider', label: 'Lift suspension', does: 'They can use the app again.' },
+  remove_message: { kind: 'message', label: 'Remove message', does: 'The message is gone for everyone in the chat.', danger: true },
+  take_down_event: { kind: 'event', label: 'Take the event down', does: 'Canceled (guests are told) and hidden for everyone.', danger: true },
+  restore_event: { kind: 'event', label: 'Restore event', does: 'Visible again, still canceled.' },
+  hide_crew: { kind: 'org', label: 'Hide crew', does: 'The crew and its page are hidden from everyone.', danger: true },
+  restore_crew: { kind: 'org', label: 'Restore crew', does: 'The crew is back.' }
+}
+
+/** Act on a rider, message, event or crew. Every action needs a reason; given a report, it closes that report too. */
+export function useModerate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { action: ModAction; kind: ModTarget; id: string; reason: string; reportId?: string }) =>
+      ok(await supabase.rpc('fn_moderate', { p_action: v.action, p_target_kind: v.kind, p_target_id: v.id, p_reason: v.reason, p_report: v.reportId })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['reports'] })
+      qc.invalidateQueries({ queryKey: ['staff-actions'] })
+      qc.invalidateQueries({ queryKey: ['admin-rider'] })
+      qc.invalidateQueries({ queryKey: ['admin-riders'] })
+    }
+  })
+}
+
+export const useRiderSearch = (q: string, enabled = true) =>
+  useQuery({ queryKey: ['admin-riders', q], enabled, queryFn: async () => ok(await supabase.rpc('fn_admin_rider_search', { p_search: q })) })
+
+export type AdminRider = {
+  rider_id: string; handle: string; display_name: string | null; status: string; home_area: string | null; created_at: string
+  staff: string[]; events_hosted: number; reports_filed: number
+  reports_about: { report_id: string; target_kind: string; reason: string; details: string | null; status: string; resolution: string | null; created_at: string }[]
+  actions: { action: string; reason: string | null; by: string | null; at: string }[]
+}
+export const useAdminRider = (riderId: string) =>
+  useQuery({ queryKey: ['admin-rider', riderId], queryFn: async () => ok(await supabase.rpc('fn_admin_rider', { p_rider: riderId })) as unknown as AdminRider })
+
+export const useStaffActions = (kind?: string, id?: string) =>
+  useQuery({
+    queryKey: ['staff-actions', kind ?? null, id ?? null],
+    queryFn: async () => ok(await supabase.rpc('fn_staff_actions', { p_target_kind: kind, p_target_id: id }))
+  })
+
+export const usePlatformStaff = (enabled = true) =>
+  useQuery({ queryKey: ['platform-staff'], enabled, queryFn: async () => ok(await supabase.rpc('fn_platform_staff_list')) })
+
+export function useSetPlatformRole() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { handle: string; role: 'moderator' | 'app_admin'; grant: boolean }) =>
+      ok(await supabase.rpc('fn_set_platform_role', { p_handle: v.handle, p_role: v.role, p_grant: v.grant })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['platform-staff'] })
+      qc.invalidateQueries({ queryKey: ['staff-actions'] })
+      qc.invalidateQueries({ queryKey: ['my-staff'] })
+    }
+  })
+}
+
+// ---------- Data editor (app admins): the database's spec says what can be edited ----------
+export type AdminField = {
+  name: string; label: string; type: 'text' | 'textarea' | 'number' | 'boolean' | 'json' | 'choice' | 'multi' | 'ref'
+  max?: number; hint?: string; options?: [string, string][]; ref?: string; create_only?: boolean; required?: boolean
+}
+export type AdminEntity = {
+  entity: string; group: string; singular: string; plural: string; pk: string[]; note?: string
+  can_create: boolean; can_delete: boolean; fields: AdminField[]
+}
+/** A row's key: its key columns and values, e.g. { event_type_id: 3 }. */
+export type AdminKey = Record<string, Json>
+export type AdminRecord = {
+  id: AdminKey; label: string; values: Record<string, Json>
+  history: { action: string; by: string | null; at: string; reason: string | null; before: Record<string, Json> | null; after: Record<string, Json> | null }[]
+}
+
+export const useAdminSpec = () =>
+  useQuery({ queryKey: ['admin-spec'], staleTime: Infinity, queryFn: async () => ok(await supabase.rpc('fn_admin_spec')) as unknown as AdminEntity[] })
+
+export const useAdminList = (entity: string | undefined, search: string) =>
+  useQuery({
+    queryKey: ['admin-list', entity, search],
+    enabled: !!entity,
+    queryFn: async () => (ok(await supabase.rpc('fn_admin_list', { p_entity: entity!, p_search: search })) as { id: Json; label: string; sub: string }[])
+      .map((r) => ({ ...r, id: r.id as AdminKey }))
+  })
+
+export const useAdminRecord = (entity: string | undefined, id: AdminKey | null) =>
+  useQuery({
+    queryKey: ['admin-record', entity, id],
+    enabled: !!entity && !!id,
+    queryFn: async () => ok(await supabase.rpc('fn_admin_record', { p_entity: entity!, p_id: id! })) as unknown as AdminRecord
+  })
+
+function useAdminInvalidate() {
+  const qc = useQueryClient()
+  return () => {
+    qc.invalidateQueries({ queryKey: ['admin-list'] })
+    qc.invalidateQueries({ queryKey: ['admin-record'] })
+    qc.invalidateQueries({ queryKey: ['staff-actions'] })
+  }
+}
+export function useAdminEdit() {
+  const done = useAdminInvalidate()
+  return useMutation({
+    mutationFn: async (v: { entity: string; id: AdminKey; patch: Record<string, Json>; reason?: string }) =>
+      ok(await supabase.rpc('fn_admin_edit', { p_entity: v.entity, p_id: v.id, p_patch: v.patch, p_reason: v.reason || undefined })),
+    onSuccess: done
+  })
+}
+export function useAdminCreate() {
+  const done = useAdminInvalidate()
+  return useMutation({
+    mutationFn: async (v: { entity: string; values: Record<string, Json> }) =>
+      ok(await supabase.rpc('fn_admin_create', { p_entity: v.entity, p_values: v.values })) as unknown as { id: AdminKey },
+    onSuccess: done
+  })
+}
+export function useAdminDelete() {
+  const done = useAdminInvalidate()
+  return useMutation({
+    mutationFn: async (v: { entity: string; id: AdminKey; reason: string }) =>
+      ok(await supabase.rpc('fn_admin_delete', { p_entity: v.entity, p_id: v.id, p_reason: v.reason })),
+    onSuccess: done
   })
 }
 
