@@ -80,7 +80,8 @@ city-level area only — no legal names, emails, phones, addresses. Keep it that
 All live in `app_setting` (app) and `pbs.setting` (Proper BoltStack) — table in docs/concept.md.
 What each kind of event asks for lives in `event_type` and `event_type_detail` (031); the app reads them, so a
 label, a job list or a new detail field is a data change, not a code change.
-Change them with an UPDATE in a new migration.
+Change them with an UPDATE in a new migration, or (app admins) in the app's data editor (/admin/data, 034) —
+editor changes live only in that database, so mirror any that production needs in a migration.
 
 ## Running tests locally
 ```bash
@@ -89,7 +90,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-12-09)
+## Status (2026-12-10)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -143,8 +144,16 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   vouch — `fn_pbs_edit_award` appends to `pbs.award_edit` (ledgered), `vw_award_status` reads the latest edit,
   `fn_pbs_award` returns `can_edit`. 033: deleting a canceled event (`fn_delete_event`: its hosts, or an app_admin with a
   reason) — soft: `event.deleted_at/deleted_by/delete_reason`, hidden from everyone incl. hosts via
-  `private.fn_event_access`, chat closed, its alerts cleared; undo in the SQL Editor (README "Moderation").
-  Scenario test: 420 checks.
+  `private.fn_event_access`, chat closed, its alerts cleared.
+  034 admin panel: `staff_action` log (every moderator action and data edit, before/after); `fn_moderate`
+  (warn → `moderator_note` alert, suspend/unsuspend — not staff, not yourself — remove_message, take_down_event
+  /restore_event, hide_crew/restore_crew; needs a reason; given a report, closes it as actioned); `fn_reports` adds
+  author + target_state; `fn_my_status` (why a signed-in rider has no profile — the app's "Account suspended" screen);
+  `fn_admin_rider_search` / `fn_admin_rider`, `fn_staff_actions`; `fn_platform_staff_list` / `fn_set_platform_role`
+  (by handle; can't drop your own app_admin); spec-driven data editor like Rec'd It's (`fn_admin_spec` is the
+  whitelist; `fn_admin_list/_record/_edit/_create/_delete`, keys passed as JSONB of the key columns, dynamic SQL
+  only with %I/%L and the spec's own expressions, alias `entity_row`).
+  Scenario test: 468 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
@@ -176,7 +185,8 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   the crew page, saved-spot picker + "Save this spot" in Host/Edit, Verbal OK badge, alerts on Me.
 - Beta build (2026-12-09): PBS earning (log `/me/boltstack/log`, award/share/vouch `/pbs/a/:id`, list
   `/pbs/list`, staff `/pbs/staff`: queue, stamp, challenges, moves, roles; challenge on washer pages);
-  report rider/event/crew/message (`components/Report.tsx`), staff page `/admin` (reports, tester feedback),
+  report rider/event/crew/message (`components/Report.tsx`), staff panel `/admin` (034: hub → reports with
+  in-app actions, riders, action log; app admins: tester feedback, data editor, staff — pages/Admin*.tsx),
   beta feedback form on Me + `/me/feedback`; "I'm here" check-in on the event page, check-ins / jobs /
   officials on Manage (`components/EventHostTools.tsx`), public numbers `/stats`, host track record on
   profiles and crews, crew stats opt-out on CrewEdit, mute in chat, riding styles on Me + profile, admin
@@ -186,8 +196,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   and spot Edit → Worker `/api/places` (`worker/places.ts`; signed-in only, 1-day cache) → Geoapify (secret
   `GEOAPIFY_KEY`; free 3,000/day, "Powered by Geoapify" link) with Photon as backup. Picking fills the address
   and the pin. Scaling options and costs are in the doc.
-- Not built yet in the app: video (links only for now), crew search/discovery, crew logos, push notifications,
-  suspending riders from the app (SQL Editor — README "Moderation").
+- Not built yet in the app: video (links only for now), crew search/discovery, crew logos, push notifications.
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
 - Next: Proper BoltStack — questions 1–7 in docs/boltstack-public.md (permanent address before printing QR
