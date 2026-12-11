@@ -2,6 +2,8 @@
 // show, and their record as a host (events completed, incident-free — fn_track_record, 009).
 // What's visible is decided by the database (vw_rider_profile + the rider's privacy circle);
 // this page shows whatever comes back and says plainly when something is private.
+// A rider you have no connection with yet (found in search, or by exact @handle) isn't in vw_rider_profile;
+// then the page shows only what fn_find_rider already gives anyone signed in — handle, name, picture — and Add friend.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
@@ -9,13 +11,14 @@ import { BackIcon } from '../components/Icons'
 import { ReportButton } from '../components/Report'
 import { EmptyState, Title } from '../components/Street'
 import { TrackRecord } from '../components/TrackRecord'
-import { useGaragePhotos, usePeopleAction, useRiderProfile, useStartDm } from '../lib/api'
+import { useFindRider, useGaragePhotos, usePeopleAction, useRiderProfile, useStartDm } from '../lib/api'
 import { errText } from '../lib/format'
 
 export function RiderProfile() {
   const { handle = '' } = useParams()
   const nav = useNavigate()
   const p = useRiderProfile(handle)
+  const found = useFindRider(handle, !p.isLoading && !p.data)
   const act = usePeopleAction()
   const dm = useStartDm()
   const [confirmBlock, setConfirmBlock] = useState(false)
@@ -23,7 +26,27 @@ export function RiderProfile() {
   const photos = useGaragePhotos((r?.garage ?? []).flatMap((b) => (b.photo_url ? [b.photo_url] : [])))
 
   const back = <button className="row link-btn" style={{ textDecoration: 'none', fontWeight: 700, paddingLeft: 0 }} onClick={() => nav(-1)}><BackIcon size={18} />Back</button>
-  if (p.isLoading) return <main className="page no-tabs">{back}<p className="muted">Loading…</p></main>
+  if (p.isLoading || (!r && found.isFetching && !found.data)) return <main className="page no-tabs">{back}<p className="muted">Loading…</p></main>
+  if (!r && found.data) {
+    const f = found.data
+    return (
+      <main className="page no-tabs">{back}
+        <section className="row" style={{ gap: 14 }}>
+          <Avatar handle={f.handle} path={f.avatar_url} size="lg" />
+          <div className="grow"><Title size="lg" spray={false}>{f.handle}</Title>
+            {f.display_name && <div className="muted">{f.display_name}</div>}</div>
+        </section>
+        {f.relation === 'none' && <button className="btn paint block" disabled={act.isPending}
+          onClick={() => act.mutate({ action: 'request', riderId: f.rider_id }, { onSuccess: () => { found.refetch(); p.refetch() } })}>Add friend</button>}
+        {f.relation === 'incoming' && <button className="btn paint block" disabled={act.isPending}
+          onClick={() => act.mutate({ action: 'accept', riderId: f.rider_id }, { onSuccess: () => { found.refetch(); p.refetch() } })}>Accept request</button>}
+        {f.relation === 'outgoing' && <span className="badge warn" style={{ alignSelf: 'flex-start' }}>Request sent</span>}
+        {act.error && <p className="error" role="alert">{errText(act.error)}</p>}
+        <p className="small muted" style={{ margin: 0 }}>The rest of their profile is private until you’re connected — friends, a crew together,
+          or an event you both went to.</p>
+      </main>
+    )
+  }
   if (!r) return (
     <main className="page no-tabs">{back}
       <EmptyState scrawl="nobody" title="Rider not found">

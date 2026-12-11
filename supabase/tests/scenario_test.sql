@@ -793,12 +793,17 @@ SELECT pg_temp.expect_error('personal columns aren''t readable from the table',
     'SELECT home_area FROM rider', 'permission denied');
 SELECT pg_temp.expect('my own details come from vw_me',
     (SELECT handle::text FROM vw_me), 'jay_new');
-SELECT pg_temp.expect('new riders are not findable in search by default',
-    (SELECT findable FROM vw_me), false);
+SELECT pg_temp.expect('new riders are findable in search by default (035)',
+    (SELECT findable FROM vw_me), true);
 SELECT pg_temp.expect('exact handle always finds a rider',
     (SELECT relation FROM fn_find_rider('@Ace_Wheelies')), 'none');
-SELECT pg_temp.expect('search skips riders who haven''t opted in',
+SELECT pg_temp.as_rider(:A);
+UPDATE rider_privacy SET findable = false WHERE rider_id = fn_me();
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('search skips riders who turned it off',
     (SELECT count(*) FROM fn_search_riders('ace')), 0::bigint);
+SELECT pg_temp.expect('…but their exact handle still finds them',
+    (SELECT handle::text FROM fn_find_rider('ace_wheelies')), 'ace_wheelies');
 SELECT pg_temp.expect('a stranger sees a host''s handle but none of their details',
     (SELECT bio IS NULL AND home_area IS NULL AND garage IS NULL AND instagram IS NULL
        FROM vw_rider_profile WHERE handle = 'ace_wheelies'), true);
@@ -813,7 +818,7 @@ SELECT pg_temp.as_rider(:A);
 UPDATE rider_privacy SET findable = true WHERE rider_id = fn_me();
 UPDATE org SET roster_public = true WHERE slug = 'kzoo-stunt';
 SELECT pg_temp.as_rider(:J);
-SELECT pg_temp.expect('opted-in riders show up in search',
+SELECT pg_temp.expect('turned back on, they show up in search again',
     (SELECT handle FROM fn_search_riders('ace')), 'ace_wheelies');
 SELECT pg_temp.expect('a crew that opens its roster shows members',
     (SELECT count(*) > 0 FROM org_member m JOIN org o USING (org_id) WHERE o.slug = 'kzoo-stunt'), true);
@@ -2058,6 +2063,30 @@ SELECT pg_temp.expect('create, edit (key unchanged), delete — all in the log',
 SELECT pg_temp.expect('the deleted field''s last values are kept in the log',
     (SELECT before_row ->> 'key' || ' / ' || (before_row ->> 'label') FROM fn_staff_actions('event_type_detail') WHERE action = 'delete'),
     'in_memory_of / Riding in memory of');
+
+-- =============================================================================
+-- 37. FINDING RIDERS (035): search on by default, matches anywhere in a handle or name
+-- =============================================================================
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('search matches the middle of a handle',
+    (SELECT string_agg(handle, ',' ORDER BY handle) FROM fn_search_riders('wheel')), 'ace_wheelies');
+SELECT pg_temp.expect('…and a display name, starts-with first',
+    (SELECT string_agg(handle, ',') FROM fn_search_riders('bree')), 'bree636,bree_newphone');
+SELECT pg_temp.expect('an exact handle comes first',
+    (SELECT handle FROM fn_search_riders('@bree_newphone') LIMIT 1), 'bree_newphone');
+SELECT pg_temp.expect('_ in a search is a real underscore, not a wildcard',
+    (SELECT count(*) FROM fn_search_riders('e_w')), 1::bigint);
+SELECT pg_temp.expect('one character isn''t a search',
+    (SELECT count(*) FROM fn_search_riders('a')), 0::bigint);
+SELECT pg_temp.expect('you don''t find yourself',
+    (SELECT count(*) FROM fn_search_riders('jay')), 0::bigint);
+SELECT pg_temp.as_rider(:B);
+UPDATE rider_privacy SET findable = false WHERE rider_id = fn_me();
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('a rider who turns search off drops out of it',
+    (SELECT string_agg(handle, ',') FROM fn_search_riders('bree')), 'bree_newphone');
+SELECT pg_temp.as_rider(:B);
+UPDATE rider_privacy SET findable = true WHERE rider_id = fn_me();
 
 -- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
