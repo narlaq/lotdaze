@@ -70,8 +70,10 @@ later, only between friends-of-friends, if it proves useful.)
    who checked in that you aren't friends with yet, each with one **Add** button. (They get a
    normal request.)
 3. **Exact handle.** Type `@handle`, get that one rider or nothing. Works for everyone.
-4. **Search (opt-in).** Fuzzy search only finds riders who turned on "Let riders find me in search"
-   (`is_discoverable`, default **off**), and only shows handle + home city.
+4. **Search.** Part of a handle or name finds riders who have "Let riders find me in search" on
+   (`rider_privacy.findable`). **On by default since 035 (2026-12-11)** — it was opt-in, and finding people to
+   friend was too hard. It shows handle, display name and picture only; the rest stays behind the profile circle.
+   Riders who never touched the setting were switched on with an alert; anyone who had turned it off stayed off.
 5. **Crews:** join from a crew page (open / request / invite-only as today); admins invite members
    by handle or by showing the crew QR.
 
@@ -88,7 +90,7 @@ Each setting picks a circle. Recommended defaults in **bold**:
 
 | Setting | Choices | Default |
 |---|---|---|
-| Who can find me in search | Everyone · **Nobody** (handle + QR still work) | **Nobody** |
+| Who can find me in search | **Everyone** · Nobody (handle + QR still work) | **Everyone** (was Nobody until 035) |
 | Who can see my garage, crews and Instagram | Everyone · **Rode with** · Friends | **Rode with** |
 | Who can see my home city | Everyone · **Rode with** · Friends | **Rode with** |
 | Who can message me | Anyone (as a request) · **Rode with** (as a request) · Friends only | **Rode with** |
@@ -126,7 +128,8 @@ the rider's handle unless the rider turns that on.
 2. **Replace the Crews tab with People** (Friends · Requests · Crews)? Recommended yes.
 3. **"Rode with" circle** as the default for profile details and DMs? Or keep it simpler with only
    Friends / Everyone?
-4. **Search default off** — riders opt in to being findable. Recommended yes.
+4. **Search default off** — riders opt in to being findable. Recommended yes. *(Reversed 2026-12-11, 035: on by
+   default, a box on Welcome to turn it off, and the switch in Privacy.)*
 5. **Crew rosters members-only by default.** Recommended yes.
 6. Fix the "whole rider list is readable" gap now (before people screens), even if the rest waits.
    Recommended yes — it's a small migration.

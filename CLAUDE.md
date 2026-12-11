@@ -94,7 +94,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-12-10)
+## Status (2026-12-11)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -157,7 +157,12 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   (by handle; can't drop your own app_admin); spec-driven data editor like Rec'd It's (`fn_admin_spec` is the
   whitelist; `fn_admin_list/_record/_edit/_create/_delete`, keys passed as JSONB of the key columns, dynamic SQL
   only with %I/%L and the spec's own expressions, alias `entity_row`).
-  Scenario test: 468 checks.
+  035 finding riders: `rider_privacy.findable` on by default (riders who never chose were switched on with a
+  `privacy_update` alert; anyone who'd turned it off — per the audit log — stayed off); `fn_search_riders` matches
+  anywhere in a handle or display name (LIKE wildcards escaped), exact handle first. App: one search box on People,
+  results open the profile; a profile you can't see yet falls back to `fn_find_rider` (handle, name, picture, Add);
+  Welcome has the search box ticked by default.
+  Scenario test: 476 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
@@ -170,7 +175,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   hosting list + manage page (countdown, checklist, invites, updates, cancel, after-event report once
   started — `components/EventReport.tsx`; Hosting flags past events with no report) + edit, messages + thread (realtime, @/# chips, no forward/copy,
   report/delete, quote within the chat; fills the visible screen above the phone keyboard via visualViewport,
-  only the list scrolls; Enter sends / Shift+Enter new line on a computer, Enter = new line on a phone — `lib/composer.ts`), People tab (friends, add by handle/search, requests, "you rode with", crews),
+  only the list scrolls; Enter sends / Shift+Enter new line on a computer, Enter = new line on a phone — `lib/composer.ts`), People tab (one search box: friends + riders by handle/name, requests, "you rode with", crews),
   my QR code + /add/:code, Privacy (circles, guest list, findable, blocked), tap a profile picture to see it bigger
   (`components/PhotoViewer.tsx`), me (profile picture, home city,
   garage bikes + one photo each, PBS count, theme, stats opt-out), route import (manage) + route map/GPX (event),

@@ -224,6 +224,8 @@ function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
     case 'event_role': text = <>You’re <b>{jobLabel(p.role ?? '')}</b> at <b>{p.title}</b>.</>; to = `/e/${p.event_id}`; break
     case 'feedback_update': text = <>Your feedback (“{p.excerpt}”) is now <b>{FEEDBACK_STATUS[p.status ?? ''] ?? p.status}</b>{p.note ? <>: {p.note}</> : '.'}</>
       to = '/me/feedback'; break
+    case 'privacy_update': text = <>Riders can now find you by searching your handle on the People tab. Rather not? Turn off <b>Let riders find me</b> in Privacy.</>
+      to = '/me/privacy'; break
     case 'moderator_note': text = <>A note from the LotDaze moderators: <b>{p.note}</b></>; to = '/me'; break
     case 'pbs_witnessed': text = p.stage === 'witnessed'
         ? <>{what} is witnessed ✓ — find a stamper to make it a proper.</>

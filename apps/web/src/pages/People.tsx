@@ -36,69 +36,71 @@ export function People() {
 }
 
 // ---------------------------------------------------------------------------
+// Friends tab: one search box, always there. Empty = your friends. Typing = your friends who match, then
+// other riders: an exact @handle always (fn_find_rider), plus anyone with "Let riders find me" on
+// (fn_search_riders, 035 — on by default). Tap anyone to open their profile.
 function Friends() {
   const nav = useNavigate()
   const people = usePeople()
   const act = usePeopleAction()
   const dm = useStartDm()
-  const [filter, setFilter] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [q, setQ] = useState('')
+  const typed = q.trim().replace(/^@/, '').toLowerCase()
+  const exact = useFindRider(q)
+  const search = useSearchRiders(q)
 
   const friends = (people.data ?? []).filter((p) => p.relation === 'accepted')
-    .filter((p) => !filter || p.handle?.toLowerCase().includes(filter.toLowerCase().replace(/^@/, '')))
+    .filter((p) => !typed || p.handle?.toLowerCase().includes(typed) || p.display_name?.toLowerCase().includes(typed))
+  const friendIds = new Set(friends.map((f) => f.rider_id))
+  const others: FoundRider[] = []
+  if (exact.data && exact.data.relation !== 'me') others.push(exact.data)
+  for (const r of search.data ?? []) if (!others.some((x) => x.rider_id === r.rider_id)) others.push(r)
+  const strangers = others.filter((r) => r.relation !== 'friend' && !friendIds.has(r.rider_id))
+  const searching = typed.length >= 2
+  const loading = exact.isFetching || search.isFetching
 
   const message = (riderId: string) => dm.mutate(riderId, { onSuccess: (c) => nav(`/messages/${c.conversation_id}`) })
 
   return (
     <>
-      <div className="row">
-        <input className="input grow" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter friends" aria-label="Filter friends" />
-        <button className={`btn ${adding ? '' : 'paint'}`} style={{ minHeight: 48 }} onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add'}</button>
-      </div>
-      {adding && <AddRider />}
+      <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find riders by handle or name"
+        autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Find riders by handle or name" />
       {(act.error || dm.error) && <p className="error" role="alert">{errText(act.error ?? dm.error)}</p>}
 
-      {!people.isLoading && friends.length === 0 && !filter && (
+      {!people.isLoading && !typed && friends.length === 0 && (
         <EmptyState scrawl="no homies yet" title="No friends on here yet">
-          <p className="muted small" style={{ maxWidth: 300 }}>At the lot? Tap <b>My code</b> and let them scan it — you’re friends instantly.
-            Or add someone by their exact @handle.</p>
+          <p className="muted small" style={{ maxWidth: 300 }}>Search for riders above, or at the lot tap <b>My code</b> and let them
+            scan it — you’re friends instantly.</p>
         </EmptyState>
       )}
-      <section aria-label="Friends">
-        {friends.map((f) => (
-          <RiderRow key={f.rider_id!} handle={f.handle!} avatar={f.avatar_url} sub={f.home_area ?? undefined} onClick={() => nav(`/r/${f.handle}`)}>
-            <button className="btn" style={{ minHeight: 40 }} disabled={dm.isPending} onClick={() => message(f.rider_id!)}>Message</button>
-          </RiderRow>
-        ))}
-      </section>
+
+      {friends.length > 0 && (
+        <section aria-label="Friends">
+          {typed && <h2 className="label">Your friends</h2>}
+          {friends.map((f) => (
+            <RiderRow key={f.rider_id!} handle={f.handle!} avatar={f.avatar_url} sub={f.display_name ?? f.home_area ?? undefined} onClick={() => nav(`/r/${f.handle}`)}>
+              <button className="btn" style={{ minHeight: 40 }} disabled={dm.isPending} onClick={() => message(f.rider_id!)}>Message</button>
+            </RiderRow>
+          ))}
+        </section>
+      )}
+
+      {typed.length === 1 && <span className="small muted">Keep typing…</span>}
+      {searching && (
+        <section aria-label="Other riders">
+          <h2 className="label">Riders</h2>
+          {strangers.map((r) => (
+            <RiderRow key={r.rider_id} handle={r.handle} avatar={r.avatar_url} sub={r.display_name ?? undefined} onClick={() => nav(`/r/${r.handle}`)}>
+              <RelationButton r={r} onAdd={() => act.mutate({ action: r.relation === 'incoming' ? 'accept' : 'request', riderId: r.rider_id })} pending={act.isPending} />
+            </RiderRow>
+          ))}
+          {loading && strangers.length === 0 && <p className="small muted">Looking…</p>}
+          {!loading && strangers.length === 0 && (
+            <p className="small muted">No other riders match “{q.trim()}”. Some riders turn search off — ask for their exact @handle, or scan their code.</p>
+          )}
+        </section>
+      )}
     </>
-  )
-}
-
-// Add by exact handle, plus search among riders who opted in.
-function AddRider() {
-  const [q, setQ] = useState('')
-  const exact = useFindRider(q)
-  const search = useSearchRiders(q)
-  const act = usePeopleAction()
-  const results: FoundRider[] = []
-  if (exact.data) results.push(exact.data)
-  for (const r of search.data ?? []) if (!results.some((x) => x.rider_id === r.rider_id)) results.push(r)
-
-  return (
-    <section className="card stack" aria-label="Add a rider">
-      <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="@handle"
-        autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Rider handle" autoFocus />
-      <span className="tiny muted">Exact handles always work. Partial search only finds riders who turned on “Let riders find me”.</span>
-      {results.map((r) => (
-        <RiderRow key={r.rider_id} handle={r.handle} avatar={r.avatar_url} sub={r.display_name ?? undefined}>
-          <RelationButton r={r} onAdd={() => act.mutate({ action: r.relation === 'incoming' ? 'accept' : 'request', riderId: r.rider_id })} pending={act.isPending} />
-        </RiderRow>
-      ))}
-      {q.trim().replace(/^@/, '').length >= 3 && !exact.isLoading && !search.isLoading && results.length === 0 &&
-        <span className="small muted">No rider called @{q.trim().replace(/^@/, '')}.</span>}
-      {act.error && <p className="error" style={{ margin: 0 }}>{errText(act.error)}</p>}
-    </section>
   )
 }
 

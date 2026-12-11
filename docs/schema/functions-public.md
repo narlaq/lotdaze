@@ -1382,7 +1382,7 @@ sql · runs with the caller's rights · stable · callable by anon, authenticate
 
 - `fn_search_riders(p_query text, p_limit integer)` → `TABLE(rider_id uuid, handle text, display_name text, avatar_url text, relation text)`
 
-sql · security definer (runs with the owner's rights) · stable · callable by authenticated · created in `015_people`
+sql · security definer (runs with the owner's rights) · stable · callable by authenticated · created in `015_people`, last changed in `035_findable_by_default`
 
 **Used by the app:** `apps/web/src/lib/api.ts`
 

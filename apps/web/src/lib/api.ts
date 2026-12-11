@@ -50,12 +50,15 @@ export const useMe = () => useQuery({ queryKey: ['me'], queryFn: fetchMe })
 export function useCreateProfile() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: { handle: string; displayName?: string; homePlaceId: number; homeLabel: string }) => {
+    mutationFn: async (v: { handle: string; displayName?: string; homePlaceId: number; homeLabel: string; findable?: boolean }) => {
       ok(await supabase.rpc('fn_create_profile', {
         p_handle: v.handle, p_attest_18: true, p_accept_terms: true,
         p_display_name: v.displayName || undefined, p_home_area: v.homeLabel
       }))
-      ok(await supabase.from('rider').update({ home_place_id: v.homePlaceId }).eq('rider_id', await myId()))
+      const id = await myId()
+      ok(await supabase.from('rider').update({ home_place_id: v.homePlaceId }).eq('rider_id', id))
+      // Search is on by default (035); unticking the box on Welcome turns it off right away.
+      if (v.findable === false) ok(await supabase.from('rider_privacy').update({ findable: false }).eq('rider_id', id))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] })
   })
@@ -438,16 +441,16 @@ export const usePeople = () =>
 export type FoundRider = { rider_id: string; handle: string; display_name: string | null; avatar_url: string | null; relation: string }
 
 /** Exact @handle — always works, one rider or none. */
-export function useFindRider(handle: string) {
+export function useFindRider(handle: string, enabled = true) {
   const h = handle.trim().replace(/^@/, '')
   return useQuery({
     queryKey: ['find-rider', h.toLowerCase()],
-    enabled: h.length >= 3,
+    enabled: enabled && h.length >= 3,
     queryFn: async () => (ok(await supabase.rpc('fn_find_rider', { p_handle: h }))[0] ?? null) as FoundRider | null
   })
 }
 
-/** Search — only riders who turned on "let riders find me". */
+/** Search by part of a handle or name — riders with "Let riders find me" on (the default since 035). */
 export function useSearchRiders(q: string) {
   const s = q.trim().replace(/^@/, '')
   return useQuery({
@@ -731,7 +734,7 @@ export function useSpotAction() {
 // ---------- Notifications (spot shared with me, a permission running out, a report due) ----------
 export type Notice = Tables<'notification'>
 /** The alerts the Me page knows how to show (see NoticeRow in pages/Me.tsx). */
-export const NOTICE_KINDS = ['spot_shared', 'spot_permission_expiring', 'event_report_due', 'event_role', 'feedback_update', 'moderator_note',
+export const NOTICE_KINDS = ['spot_shared', 'spot_permission_expiring', 'event_report_due', 'event_role', 'feedback_update', 'moderator_note', 'privacy_update',
   'pbs_witnessed', 'pbs_stamped', 'pbs_challenged', 'pbs_challenge_ruled', 'pbs_migration_requested', 'pbs_migration_completed', 'pbs_migration_rejected']
 export const useNotifications = () =>
   useQuery({

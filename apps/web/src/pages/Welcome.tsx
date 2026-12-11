@@ -1,4 +1,4 @@
-// First sign-in: pick a handle, confirm 18+, accept the terms, set a home city.
+// First sign-in: pick a handle, confirm 18+, accept the terms, set a home city, choose whether search finds you (on by default).
 // fn_create_profile (006_decorum.sql) refuses without the 18+ and terms boxes.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -13,6 +13,7 @@ export function Welcome() {
   const [home, setHome] = useState<Place | null>(null)
   const [adult, setAdult] = useState(false)
   const [terms, setTerms] = useState(false)
+  const [findable, setFindable] = useState(true)
   const create = useCreateProfile()
   const handleOk = /^[A-Za-z0-9_.]{3,30}$/.test(handle)
 
@@ -43,9 +44,12 @@ export function Welcome() {
         <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
           <span>I accept the <Link to="/about">terms</Link>. I ride at my own risk and I'll respect lots, hosts and the people around us.</span></label>
 
+        <label className="check"><input type="checkbox" checked={findable} onChange={(e) => setFindable(e.target.checked)} />
+          <span>Let riders find me by searching my handle. <span className="muted">Off: only people who know your exact @handle or scan your code can add you. You can change this any time in Privacy.</span></span></label>
+
         {create.error && <p className="error" role="alert">{errText(create.error)}</p>}
         <button className="btn paint block" disabled={!handleOk || !home || !adult || !terms || create.isPending}
-          onClick={() => home && create.mutate({ handle, homePlaceId: home.place_id, homeLabel: home.label })}>
+          onClick={() => home && create.mutate({ handle, homePlaceId: home.place_id, homeLabel: home.label, findable })}>
           Let's ride
         </button>
         <button className="link-btn small" onClick={() => supabase.auth.signOut()}>Sign out</button>
