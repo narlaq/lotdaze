@@ -45,7 +45,8 @@ export function Privacy() {
 
       <section className="card row">
         <div className="grow"><b>Let riders find me in search</b>
-          <div className="tiny muted">Off: only people who know your exact @handle or scan your code can find you.</div></div>
+          <div className="tiny muted">On: riders can find you by typing part of your handle or name on the People tab — they see your handle,
+            name and picture, nothing else. Off: only people who know your exact @handle or scan your code can find you.</div></div>
         <input type="checkbox" role="switch" aria-label="Let riders find me in search" checked={!!me.findable}
           style={{ width: 24, height: 24, accentColor: 'var(--ink)' }} onChange={(e) => save.mutate({ findable: e.target.checked })} />
       </section>

@@ -230,12 +230,12 @@ Table · RLS on · App roles: no direct access (functions only) · created in `0
 
 ## public.rider_privacy
 
-Table · RLS on · App roles can: authenticated: SELECT · created in `015_people` · Used by the app directly in `apps/web/src/lib/api.ts`
+Table · RLS on · App roles can: authenticated: SELECT · created in `015_people`, last changed in `035_findable_by_default` · Used by the app directly in `apps/web/src/lib/api.ts`
 
 | Column | Type | Null? | Default | Key → points at | Written by (functions) | Read by (views) |
 |---|---|---|---|---|---|---|
 | `rider_id` | uuid |  |  | PK → [public.rider](riders.md#publicrider).rider_id (on delete cascade) | [private.fn_tr_rider_privacy_row](functions-private.md#privatefn_tr_rider_privacy_row) | [vw_me](riders.md#publicvw_me) |
-| `findable` | boolean |  | `false` |  |  | [vw_me](riders.md#publicvw_me) |
+| `findable` | boolean |  | `true` |  |  | [vw_me](riders.md#publicvw_me) |
 | `profile_circle` | privacy_circle |  | `'rode_with'::privacy_circle` |  |  | [vw_me](riders.md#publicvw_me), [vw_rider_profile](riders.md#publicvw_rider_profile) |
 | `home_circle` | privacy_circle |  | `'rode_with'::privacy_circle` |  |  | [vw_me](riders.md#publicvw_me), [vw_my_connections](riders.md#publicvw_my_connections), [vw_rider_profile](riders.md#publicvw_rider_profile) |
 | `dm_circle` | privacy_circle |  | `'rode_with'::privacy_circle` |  |  | [vw_me](riders.md#publicvw_me) |
