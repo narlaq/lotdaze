@@ -144,6 +144,8 @@ ORDER BY
 | `_http_response` shows 503 | the Worker is missing `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` or `PUSH_HOOK_SECRET` |
 | results say 403 for a device | keys were changed; that device needs to turn notifications on again |
 | iPhone never asks for permission | the app isn't opened from the Home Screen icon, or iOS is older than 16.4 |
+| "Registration failed – push service error" in **Brave on a computer** | Brave ships with web push switched off on desktop: brave://settings/privacy → turn on **Use Google services for push messaging** → restart Brave. (Brave on Android works without it.) The app now says this itself. |
+| Same error after that, or in Chrome/Edge | something is blocking the browser's push service: a hosts file, Pi-hole or firewall. Chromium browsers (Chrome, Brave, Edge on its own service) need Google's push hosts reachable: `fcm.googleapis.com`, `android.clients.google.com`, `mtalk.google.com` (port 5228, falls back to 443). |
 
 ## Files
 

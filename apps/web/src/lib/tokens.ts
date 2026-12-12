@@ -1,7 +1,11 @@
-// Message tokens. The composer inserts these; the thread renders them as chips:
+// Message tokens. The thread renders them as chips:
 //   {{event:<uuid>}}  -> event chip with inline RSVP (only if the reader may see the event)
 //   @handle           -> rider chip
 // Nothing here grants access: an event chip for an event you can't see renders as "unavailable".
+//
+// The composer never shows a token. Picking an event puts its name in the box ("#Sunday stoppie session")
+// and remembers which event that name means (a LinkedEvent). On send, toSendable() swaps each name that's
+// still in the text for its token. Delete or retype the name and it's just text again.
 
 export type Part =
   | { kind: 'text'; text: string }
@@ -35,4 +39,32 @@ export function plainText(body: string) {
 export function snippet(body: string, max = 90) {
   const t = plainText(body).replace(/\s+/g, ' ').trim()
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t
+}
+
+// ---------- the composer's readable event links ----------
+export type LinkedEvent = { label: string; id: string }
+
+/** "#Title" — or "#Title (Sat, Dec 14)" if another linked event already has that name. */
+export function eventLabel(title: string, day: string, linked: LinkedEvent[]): string {
+  const plain = `#${title.trim()}`
+  return linked.some((l) => l.label === plain) ? `${plain} (${day})` : plain
+}
+
+/** The linked events whose name is still somewhere in the text (one per event). */
+export function stillLinked(text: string, linked: LinkedEvent[]): LinkedEvent[] {
+  const seen = new Set<string>()
+  return linked.filter((l) => text.includes(l.label) && !seen.has(l.id) && seen.add(l.id))
+}
+
+/** The text as it's sent: each linked name becomes its {{event:…}} token. Longest names first,
+ *  so "#Lot day" can't eat the start of "#Lot day (Sun, Dec 15)". */
+export function toSendable(text: string, linked: LinkedEvent[]): string {
+  return [...stillLinked(text, linked)]
+    .sort((a, b) => b.label.length - a.label.length)
+    .reduce((out, l) => out.split(l.label).join(eventToken(l.id)), text)
+}
+
+/** Take a linked name back out of the text (the ✕ on its chip). */
+export function unlink(text: string, label: string): string {
+  return text.split(label).join('').replace(/ {2,}/g, ' ').replace(/^ /, '')
 }

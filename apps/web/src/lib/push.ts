@@ -88,8 +88,24 @@ export async function enablePush(): Promise<void> {
   let sub = await reg.pushManager.getSubscription()
   // An address made with an old key won't work with the current one: start fresh.
   if (sub && !madeWith(sub, publicKey)) { await sub.unsubscribe(); sub = null }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as BufferSource })
+  try {
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as BufferSource })
+  } catch (e) {
+    throw new Error(explainSubscribeError(e))
+  }
   await save(sub)
+}
+
+/** The browser's own words when it won't hand out a push address, as something the rider can act on.
+ *  Brave on computers ships with its push service switched off ("Registration failed - push service error"). */
+export function explainSubscribeError(e: unknown, isBrave = typeof navigator !== 'undefined' && 'brave' in navigator): string {
+  const message = e instanceof Error ? e.message : String(e)
+  if (/push service (error|not available)/i.test(message)) {
+    return isBrave
+      ? 'Brave keeps notifications from websites switched off on computers. Open brave://settings/privacy, turn on “Use Google services for push messaging”, restart Brave, then try again.'
+      : 'This browser’s notification service didn’t answer. If you block tracking sites (a hosts file, Pi-hole, a firewall), make sure it isn’t blocking the browser’s own push service, then try again.'
+  }
+  return message
 }
 
 export async function disablePush(): Promise<void> {
