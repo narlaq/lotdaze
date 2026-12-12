@@ -152,6 +152,12 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 14px; resize: ver
 .ev-title { display: block; margin: 8px 0 2px; font-size: 17px; font-weight: 800; letter-spacing: -.01em; text-decoration: none; }
 .ev-meta { margin: 0; font-size: 13px; color: var(--soft); }
 .ev-meta b.go { color: var(--go); }
+/* Past / canceled events (Hosting → Done & canceled): faded so upcoming ones stand out. Text stays readable
+   (--soft on --raised: 5.3:1 light, 5.5:1 dark); a warning line inside keeps its own colour. */
+.card.is-past { background: var(--raised); border-color: transparent; }
+.card.is-past .ev-time, .card.is-past .ev-title { color: var(--soft); }
+.card.is-past .ev-meta b.go { color: var(--soft); }
+.card.is-past .sticker { opacity: .6; }
 
 /* ---------- chat ---------- */
 /* The chat fills the visible screen; Thread.tsx shrinks it above the phone keyboard (visualViewport).

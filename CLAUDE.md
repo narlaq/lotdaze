@@ -173,7 +173,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   RSVP + house-rules ack), find-events-near, event (hidden/revealed spot, Navigate/Waze, decorum,
   who's going, host updates, view-as preview), host (create event: Private/Limited/Public + spot rules),
   hosting list + manage page (countdown, checklist, invites, updates, cancel, after-event report once
-  started — `components/EventReport.tsx`; Hosting flags past events with no report) + edit, messages + thread (realtime, @/# chips, no forward/copy,
+  started — `components/EventReport.tsx`; Hosting flags past events with no report and fades past / canceled cards) + edit, messages + thread (realtime, @/# chips, no forward/copy,
   report/delete, quote within the chat; fills the visible screen above the phone keyboard via visualViewport,
   only the list scrolls; Enter sends / Shift+Enter new line on a computer, Enter = new line on a phone — `lib/composer.ts`), People tab (one search box: friends + riders by handle/name, requests, "you rode with", crews),
   my QR code + /add/:code, Privacy (circles, guest list, findable, blocked), tap a profile picture to see it bigger
