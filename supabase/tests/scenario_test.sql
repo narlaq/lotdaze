@@ -2089,6 +2089,152 @@ SELECT pg_temp.as_rider(:B);
 UPDATE rider_privacy SET findable = true WHERE rider_id = fn_me();
 
 -- =============================================================================
+-- 38. PUSH NOTIFICATIONS (036): devices, settings, who gets notified and what the lock screen says
+-- (net.http_post is CI's stand-in: it records what would go to the Worker)
+-- =============================================================================
+RESET ROLE;
+INSERT INTO vault.decrypted_secrets (name, decrypted_secret) VALUES ('push_hook_secret', 'test-hook-secret');
+CREATE TEMP TABLE push_conv AS
+SELECT
+    (SELECT conversation_id FROM conversation WHERE kind = 'dm' AND dm_status = 'active'
+        AND dm_low_id = LEAST((SELECT rider_id FROM ids WHERE handle = 'cole.12oclock'), (SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))
+        AND dm_high_id = GREATEST((SELECT rider_id FROM ids WHERE handle = 'cole.12oclock'), (SELECT rider_id FROM ids WHERE handle = 'dre_stoppies'))) AS dm
+    , (SELECT conversation_id FROM conversation WHERE kind = 'dm' AND dm_status = 'requested'
+        AND requested_by = (SELECT rider_id FROM ids WHERE handle = 'jay_new')) AS request;
+GRANT SELECT ON push_conv TO authenticated;
+CREATE TEMP VIEW last_push AS SELECT body -> 'notifications' AS notifications, headers, url FROM net.http_request_queue ORDER BY id DESC LIMIT 1;
+GRANT SELECT ON last_push TO authenticated;
+GRANT USAGE ON SCHEMA net TO authenticated;
+GRANT SELECT ON net.http_request_queue TO authenticated;
+SET ROLE authenticated;
+
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('notification defaults: lock screen hides the message, every kind of chat on',
+    (SELECT show_preview || ',' || dm || ',' || event_chat || ',' || crew_chat || ',' || push_ready FROM fn_notification_settings()),
+    'false,true,true,true,true');
+SELECT pg_temp.expect_error('only real push services are accepted as a device address',
+    $q$SELECT fn_push_subscribe('https://evil.example.com/fcm/send/x', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg')$q$,
+    'push address');
+SELECT fn_push_subscribe('https://fcm.googleapis.com/fcm/send/dre-phone', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', 'Android · Chrome');
+SELECT pg_temp.expect('a device is listed once it''s turned on', (SELECT string_agg(device, ',') FROM fn_push_devices()), 'Android · Chrome');
+
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'meet at the plaza at 9');
+SELECT pg_temp.expect('a DM goes to the Worker with the shared secret, one notification for their one device',
+    (SELECT jsonb_array_length(notifications) || ' ' || (headers ->> 'x-push-secret') || ' ' || url FROM last_push),
+    '1 test-hook-secret https://lotdaze.recd-it.app/api/push/send');
+SELECT pg_temp.expect('by default the lock screen says who, not what',
+    (SELECT (notifications -> 0 -> 'payload' ->> 'title') || ' / ' || (notifications -> 0 -> 'payload' ->> 'body') FROM last_push),
+    'LotDaze / New message from @cole.12oclock');
+SELECT pg_temp.expect('…and the message text isn''t in it anywhere', (SELECT position('plaza' IN notifications::text) FROM last_push), 0);
+SELECT pg_temp.expect('tapping it opens the chat; the app icon shows the unread count',
+    (SELECT (notifications -> 0 -> 'payload' ->> 'url') = '/messages/' || (SELECT dm FROM push_conv)
+        AND CAST ((notifications -> 0 -> 'payload' ->> 'badge') AS INT) >= 1 FROM last_push), true);
+SELECT pg_temp.as_rider(:D);
+SELECT fn_set_notification_settings(p_show_preview => true);
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'see you there');
+SELECT pg_temp.expect('with previews on: the sender and the message',
+    (SELECT (notifications -> 0 -> 'payload' ->> 'title') || ' / ' || (notifications -> 0 -> 'payload' ->> 'body') FROM last_push),
+    '@cole.12oclock / see you there');
+SELECT fn_push_subscribe('https://web.push.apple.com/cole-phone', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', 'iPhone · Safari');
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'one more');
+SELECT pg_temp.expect('the sender never gets their own message',
+    (SELECT string_agg(n ->> 'endpoint', ',') FROM last_push, jsonb_array_elements(notifications) n), 'https://fcm.googleapis.com/fcm/send/dre-phone');
+
+-- Who doesn't get one.
+CREATE TEMP TABLE push_count AS SELECT count(*) AS n FROM net.http_request_queue;
+SELECT pg_temp.as_rider(:D);
+SELECT fn_set_notification_settings(p_dm => false);
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'dm notifications off');
+SELECT pg_temp.as_rider(:D);
+SELECT fn_set_notification_settings(p_dm => true);
+SELECT fn_set_muted((SELECT dm FROM push_conv), true);
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'muted chat');
+SELECT pg_temp.expect('nothing is sent when that kind of chat is switched off, or the chat is muted',
+    (SELECT count(*) FROM net.http_request_queue) - (SELECT n FROM push_count), 0::bigint);
+SELECT pg_temp.as_rider(:D);
+SELECT fn_set_muted((SELECT dm FROM push_conv), false);
+RESET ROLE;
+INSERT INTO message (conversation_id, sender_id, kind, body)
+VALUES ((SELECT dm FROM push_conv), (SELECT rider_id FROM ids WHERE handle = 'cole.12oclock'), 'system', 'system note');
+SELECT pg_temp.expect('system notes never notify', (SELECT count(*) FROM net.http_request_queue) - (SELECT n FROM push_count), 0::bigint);
+DELETE FROM vault.decrypted_secrets WHERE name = 'push_hook_secret';
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'not set up');
+SELECT pg_temp.expect('without the secret nothing is sent, and the message still goes through',
+    (SELECT count(*) FROM net.http_request_queue) - (SELECT n FROM push_count) || ' ' || (SELECT count(*) FROM message WHERE body = 'not set up'),
+    '0 1');
+SELECT pg_temp.expect_error('"send me a test" says when the server isn''t set up', 'SELECT fn_push_test()', 'set up on the server');
+RESET ROLE;
+INSERT INTO vault.decrypted_secrets (name, decrypted_secret) VALUES ('push_hook_secret', 'test-hook-secret');
+
+-- A message request, and a location, as the lock screen would show them.
+INSERT INTO message (conversation_id, sender_id, kind, body)
+VALUES ((SELECT request FROM push_conv), (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'text', 'yo can I come');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:A);
+SELECT fn_push_subscribe('https://updates.push.services.mozilla.com/wpush/v2/ace', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', 'Windows · Firefox');
+RESET ROLE;
+INSERT INTO message (conversation_id, sender_id, kind, body)
+VALUES ((SELECT request FROM push_conv), (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'text', 'still there?');
+SELECT pg_temp.expect('a message request says so',
+    (SELECT notifications -> 0 -> 'payload' ->> 'body' FROM last_push), 'Message request from @jay_new');
+UPDATE notification_setting SET show_preview = true WHERE rider_id = (SELECT rider_id FROM ids WHERE handle = 'dre_stoppies');
+INSERT INTO notification_setting (rider_id, show_preview) VALUES ((SELECT rider_id FROM ids WHERE handle = 'ace_wheelies'), true);
+INSERT INTO message (conversation_id, sender_id, kind, body)
+VALUES ((SELECT request FROM push_conv), (SELECT rider_id FROM ids WHERE handle = 'jay_new'), 'location', '42.2917,-85.5872');
+SELECT pg_temp.expect('a shared location never puts the coordinates on the lock screen',
+    (SELECT (notifications -> 0 -> 'payload' ->> 'title') || ' / ' || (notifications -> 0 -> 'payload' ->> 'body') || ' / ' || position('85.58' IN notifications::text) FROM last_push),
+    '@jay_new · message request / Shared a location / 0');
+SET ROLE authenticated;
+
+-- Testing, devices moving between accounts, and devices that go away.
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('"send me a test" reaches each of my devices', (SELECT fn_push_test()), 1);
+SELECT pg_temp.expect('…as a test notification', (SELECT notifications -> 0 -> 'payload' ->> 'tag' FROM last_push), 'test');
+SELECT fn_push_test(); SELECT fn_push_test(); SELECT fn_push_test(); SELECT fn_push_test();
+SELECT pg_temp.expect_error('five tests an hour', 'SELECT fn_push_test()', 'enough tests');
+RESET ROLE;
+INSERT INTO net._http_response (id, status_code, content)
+SELECT request_id, 200, '{"results": [{"endpoint": "https://fcm.googleapis.com/fcm/send/dre-phone", "status": 410}, {"endpoint": "https://web.push.apple.com/cole-phone", "status": 201}]}'
+FROM push_send WHERE processed_at IS NULL ORDER BY push_send_id DESC LIMIT 1;
+SELECT private.fn_push_collect();
+SELECT pg_temp.expect('a device the push service says is gone (410) is forgotten; a delivered one is marked',
+    (SELECT count(*) FROM push_subscription WHERE endpoint LIKE '%dre-phone') || ' ' ||
+    (SELECT last_success_at IS NOT NULL FROM push_subscription WHERE endpoint LIKE '%cole-phone') || ' ' ||
+    (SELECT gone_count || '/' || ok_count FROM push_send WHERE processed_at IS NOT NULL ORDER BY push_send_id DESC LIMIT 1),
+    '0 true 1/1');
+SELECT pg_temp.expect('the log never holds message text',
+    (SELECT count(*) FROM information_schema.columns WHERE table_name = 'push_send' AND column_name IN ('body', 'payload', 'notifications')), 0::bigint);
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:D);
+SELECT fn_push_subscribe('https://web.push.apple.com/cole-phone', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', 'iPhone · Safari');
+SELECT pg_temp.expect('a phone signed in as someone else now notifies the new account only',
+    (SELECT count(*) FROM fn_push_devices()), 1::bigint);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('…and the old account no longer has it', (SELECT count(*) FROM fn_push_devices()), 0::bigint);
+SELECT pg_temp.as_rider(:D);
+SELECT fn_push_subscribe('https://fcm.googleapis.com/fcm/send/dre-' || n, 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg') FROM generate_series(1, 11) n;
+SELECT pg_temp.expect('at most 10 devices per rider', (SELECT count(*) FROM fn_push_devices()), 10::bigint);
+SELECT fn_push_unsubscribe((SELECT endpoint FROM fn_push_devices() ORDER BY endpoint LIMIT 1));
+SELECT fn_push_remove_device((SELECT push_subscription_id FROM fn_push_devices() ORDER BY endpoint LIMIT 1));
+SELECT pg_temp.expect('turning a device off removes it', (SELECT count(*) FROM fn_push_devices()), 8::bigint);
+RESET ROLE;
+CREATE TEMP TABLE dre_device AS SELECT push_subscription_id FROM push_subscription
+    WHERE rider_id = (SELECT rider_id FROM ids WHERE handle = 'dre_stoppies') LIMIT 1;
+GRANT SELECT ON dre_device TO authenticated;
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:C);
+SELECT fn_push_remove_device((SELECT push_subscription_id FROM dre_device));
+SELECT pg_temp.as_rider(:D);
+SELECT pg_temp.expect('nobody can remove someone else''s device', (SELECT count(*) FROM fn_push_devices()), 8::bigint);
+SELECT pg_temp.expect_error('the tables are only reachable through the functions', 'SELECT count(*) FROM push_subscription', 'permission denied');
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

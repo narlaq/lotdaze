@@ -268,6 +268,14 @@ BoltStack → Staff tab (by handle; you can't remove your own admin role there).
 moderator) are SQL-Editor only.
 To take a role away: `DELETE FROM public.platform_staff WHERE …` / `UPDATE pbs.staff SET revoked_at = NOW() WHERE …`.
 
+## Push notifications
+
+Riders get a notification on their phone or computer when someone messages them (Me → Notifications).
+By default the lock screen only says who messaged ("New message from @bree"); riders can choose to show the chat
+and the message. How it works, where it works (iPhone: installed app only), and the **one-time setup**
+(keys in Cloudflare as Secrets, the hook secret in Supabase Vault) are in [docs/notifications.md](docs/notifications.md).
+Until that setup is done, nothing is sent and nothing breaks.
+
 ## Moderation
 
 Platform staff work in the app: **Me → Staff** (`/admin`). Nothing here needs the SQL Editor any more.

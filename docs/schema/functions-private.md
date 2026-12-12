@@ -49,6 +49,10 @@ Reads, writes and calls are found by reading each function's text: close, not pe
 | [fn_permission_status_internal](#privatefn_permission_status_internal) | — |  |  |
 | [fn_privacy](#privatefn_privacy) | authenticated |  |  |
 | [fn_promote_waitlist](#privatefn_promote_waitlist) | — | event_rsvp |  |
+| [fn_push_collect](#privatefn_push_collect) | — | push_send, push_subscription |  |
+| [fn_push_endpoint_ok](#privatefn_push_endpoint_ok) | anon, authenticated |  |  |
+| [fn_push_post](#privatefn_push_post) | — | push_send |  |
+| [fn_push_secret](#privatefn_push_secret) | — |  |  |
 | [fn_relation](#privatefn_relation) | authenticated |  |  |
 | [fn_require_me](#privatefn_require_me) | authenticated |  |  |
 | [fn_rode_with](#privatefn_rode_with) | authenticated |  |  |
@@ -65,12 +69,14 @@ Reads, writes and calls are found by reading each function's text: close, not pe
 | [fn_tr_event_default_area](#privatefn_tr_event_default_area) | authenticated |  |  |
 | [fn_tr_event_location_spot](#privatefn_tr_event_location_spot) | — |  |  |
 | [fn_tr_event_role_check](#privatefn_tr_event_role_check) | — |  |  |
+| [fn_tr_message_push](#privatefn_tr_message_push) | anon, authenticated |  |  |
 | [fn_tr_org_chat](#privatefn_tr_org_chat) | authenticated | conversation |  |
 | [fn_tr_org_member_chat](#privatefn_tr_org_member_chat) | authenticated | conversation_member |  |
 | [fn_tr_photo_path](#privatefn_tr_photo_path) | anon, authenticated |  |  |
 | [fn_tr_reserved_name](#privatefn_tr_reserved_name) | — |  |  |
 | [fn_tr_rider_privacy_row](#privatefn_tr_rider_privacy_row) | — | rider_privacy |  |
 | [fn_tr_rsvp_chat](#privatefn_tr_rsvp_chat) | authenticated | conversation_member |  |
+| [fn_unread_total](#privatefn_unread_total) | — |  |  |
 
 ## private.fn_admin_entity
 
@@ -330,7 +336,7 @@ sql · security definer (runs with the owner's rights) · stable · authenticate
 
 **Reads:** [public.connection](riders.md#publicconnection)
 
-**Called by:** [private.fn_can_see_conversation](functions-private.md#privatefn_can_see_conversation), [private.fn_can_see_rider](functions-private.md#privatefn_can_see_rider), [private.fn_circle_ok](functions-private.md#privatefn_circle_ok), [private.fn_event_access_for](functions-private.md#privatefn_event_access_for), [private.fn_rsvp_visible](functions-private.md#privatefn_rsvp_visible), [public.fn_find_rider](functions-public.md#publicfn_find_rider), [public.fn_invite_to_event](functions-public.md#publicfn_invite_to_event), [public.fn_invite_to_org](functions-public.md#publicfn_invite_to_org), [public.fn_peek_rider_code](functions-public.md#publicfn_peek_rider_code), [public.fn_redeem_rider_code](functions-public.md#publicfn_redeem_rider_code), [public.fn_rider_propers](functions-public.md#publicfn_rider_propers), [public.fn_search_riders](functions-public.md#publicfn_search_riders), [public.fn_share_spot](functions-public.md#publicfn_share_spot), [public.fn_start_dm](functions-public.md#publicfn_start_dm)
+**Called by:** [private.fn_can_see_conversation](functions-private.md#privatefn_can_see_conversation), [private.fn_can_see_rider](functions-private.md#privatefn_can_see_rider), [private.fn_circle_ok](functions-private.md#privatefn_circle_ok), [private.fn_event_access_for](functions-private.md#privatefn_event_access_for), [private.fn_rsvp_visible](functions-private.md#privatefn_rsvp_visible), [private.fn_tr_message_push](functions-private.md#privatefn_tr_message_push), [public.fn_find_rider](functions-public.md#publicfn_find_rider), [public.fn_invite_to_event](functions-public.md#publicfn_invite_to_event), [public.fn_invite_to_org](functions-public.md#publicfn_invite_to_org), [public.fn_peek_rider_code](functions-public.md#publicfn_peek_rider_code), [public.fn_redeem_rider_code](functions-public.md#publicfn_redeem_rider_code), [public.fn_rider_propers](functions-public.md#publicfn_rider_propers), [public.fn_search_riders](functions-public.md#publicfn_search_riders), [public.fn_share_spot](functions-public.md#publicfn_share_spot), [public.fn_start_dm](functions-public.md#publicfn_start_dm)
 
 **Used in RLS policies on:** [public.conversation_member](messaging.md#publicconversation_member), [public.message](messaging.md#publicmessage), [public.org_member](crews.md#publicorg_member), [public.rider_riding_style](riders.md#publicrider_riding_style)
 
@@ -506,6 +512,48 @@ plpgsql · security definer (runs with the owner's rights) · volatile · create
 
 **Called by:** [public.fn_submit_rsvp](functions-public.md#publicfn_submit_rsvp), [public.fn_update_event](functions-public.md#publicfn_update_event)
 
+## private.fn_push_collect
+
+- `fn_push_collect()` → `integer`
+
+plpgsql · security definer (runs with the owner's rights) · volatile · created in `036_push_notifications`
+
+**Updates:** [public.push_send](messaging.md#publicpush_send) (`fail_count`, `gone_count`, `ok_count`, `processed_at`), [public.push_subscription](messaging.md#publicpush_subscription) (`fail_count`, `last_success_at`)
+
+**Deletes from:** [public.push_send](messaging.md#publicpush_send), [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Reads:** [public.push_send](messaging.md#publicpush_send)
+
+## private.fn_push_endpoint_ok
+
+- `fn_push_endpoint_ok(p_endpoint text)` → `boolean`
+
+sql · runs with the caller's rights · immutable · anon, authenticated may execute it (for policies and views), but the API doesn't expose `private` · created in `036_push_notifications`
+
+**Called by:** [public.fn_push_subscribe](functions-public.md#publicfn_push_subscribe)
+
+## private.fn_push_post
+
+- `fn_push_post(p_kind text, p_notifications jsonb, p_recipients integer, p_message uuid, p_rider uuid)` → `bigint`
+
+plpgsql · security definer (runs with the owner's rights) · volatile · created in `036_push_notifications`
+
+**Inserts into:** [public.push_send](messaging.md#publicpush_send) (`devices`, `kind`, `message_id`, `recipients`, `request_id`, `rider_id`)
+
+**Reads:** [public.app_setting](staff.md#publicapp_setting)
+
+**Calls:** [private.fn_push_secret](functions-private.md#privatefn_push_secret)
+
+**Called by:** [private.fn_tr_message_push](functions-private.md#privatefn_tr_message_push), [public.fn_push_test](functions-public.md#publicfn_push_test)
+
+## private.fn_push_secret
+
+- `fn_push_secret()` → `text`
+
+plpgsql · security definer (runs with the owner's rights) · stable · created in `036_push_notifications`
+
+**Called by:** [private.fn_push_post](functions-private.md#privatefn_push_post), [public.fn_notification_settings](functions-public.md#publicfn_notification_settings), [public.fn_push_test](functions-public.md#publicfn_push_test)
+
 ## private.fn_relation
 
 - `fn_relation(p_me uuid, p_other uuid)` → `text`
@@ -524,7 +572,7 @@ plpgsql · security definer (runs with the owner's rights) · stable · authenti
 
 **Calls:** [private.fn_me](functions-private.md#privatefn_me)
 
-**Called by:** [private.fn_admin_entity](functions-private.md#privatefn_admin_entity), [public.fn_admin_create](functions-public.md#publicfn_admin_create), [public.fn_admin_delete](functions-public.md#publicfn_admin_delete), [public.fn_admin_edit](functions-public.md#publicfn_admin_edit), [public.fn_admin_review_conversation](functions-public.md#publicfn_admin_review_conversation), [public.fn_admin_rider](functions-public.md#publicfn_admin_rider), [public.fn_admin_rider_search](functions-public.md#publicfn_admin_rider_search), [public.fn_archive_spot](functions-public.md#publicfn_archive_spot), [public.fn_block_rider](functions-public.md#publicfn_block_rider), [public.fn_check_in](functions-public.md#publicfn_check_in), [public.fn_close_org](functions-public.md#publicfn_close_org), [public.fn_create_event](functions-public.md#publicfn_create_event), [public.fn_create_org](functions-public.md#publicfn_create_org), [public.fn_delete_event](functions-public.md#publicfn_delete_event), [public.fn_delete_message](functions-public.md#publicfn_delete_message), [public.fn_delete_spot](functions-public.md#publicfn_delete_spot), [public.fn_delete_spot_permission](functions-public.md#publicfn_delete_spot_permission), [public.fn_event_view_as](functions-public.md#publicfn_event_view_as), [public.fn_feedback_list](functions-public.md#publicfn_feedback_list), [public.fn_file_event_report](functions-public.md#publicfn_file_event_report), [public.fn_find_rider](functions-public.md#publicfn_find_rider), [public.fn_invite_to_event](functions-public.md#publicfn_invite_to_event), [public.fn_invite_to_org](functions-public.md#publicfn_invite_to_org), [public.fn_join_org](functions-public.md#publicfn_join_org), [public.fn_leave_org](functions-public.md#publicfn_leave_org), [public.fn_mark_read](functions-public.md#publicfn_mark_read), [public.fn_moderate](functions-public.md#publicfn_moderate), [public.fn_my_rider_code](functions-public.md#publicfn_my_rider_code), [public.fn_my_staff](functions-public.md#publicfn_my_staff), [public.fn_pbs_answer_migration](functions-public.md#publicfn_pbs_answer_migration), [public.fn_pbs_award](functions-public.md#publicfn_pbs_award), [public.fn_pbs_cancel_migration](functions-public.md#publicfn_pbs_cancel_migration), [public.fn_pbs_challenge](functions-public.md#publicfn_pbs_challenge), [public.fn_pbs_challenge_washer](functions-public.md#publicfn_pbs_challenge_washer), [public.fn_pbs_challenges](functions-public.md#publicfn_pbs_challenges), [public.fn_pbs_claim_holder](functions-public.md#publicfn_pbs_claim_holder), [public.fn_pbs_create_my_holder](functions-public.md#publicfn_pbs_create_my_holder), [public.fn_pbs_decide_migration](functions-public.md#publicfn_pbs_decide_migration), [public.fn_pbs_edit_award](functions-public.md#publicfn_pbs_edit_award), [public.fn_pbs_grant_role](functions-public.md#publicfn_pbs_grant_role), [public.fn_pbs_log_award](functions-public.md#publicfn_pbs_log_award), [public.fn_pbs_me](functions-public.md#publicfn_pbs_me), [public.fn_pbs_moves_to_decide](functions-public.md#publicfn_pbs_moves_to_decide), [public.fn_pbs_my_awards](functions-public.md#publicfn_pbs_my_awards), [public.fn_pbs_rename_my_holder](functions-public.md#publicfn_pbs_rename_my_holder), [public.fn_pbs_request_migration](functions-public.md#publicfn_pbs_request_migration), [public.fn_pbs_rule_challenge](functions-public.md#publicfn_pbs_rule_challenge), [public.fn_pbs_set_role](functions-public.md#publicfn_pbs_set_role), [public.fn_pbs_set_washer_photo](functions-public.md#publicfn_pbs_set_washer_photo), [public.fn_pbs_staff_create_holder](functions-public.md#publicfn_pbs_staff_create_holder), [public.fn_pbs_staff_list](functions-public.md#publicfn_pbs_staff_list), [public.fn_pbs_staff_record_witness](functions-public.md#publicfn_pbs_staff_record_witness), [public.fn_pbs_stamp](functions-public.md#publicfn_pbs_stamp), [public.fn_pbs_stamp_defaults](functions-public.md#publicfn_pbs_stamp_defaults), [public.fn_pbs_stamp_queue](functions-public.md#publicfn_pbs_stamp_queue), [public.fn_pbs_upsert_accomplishment](functions-public.md#publicfn_pbs_upsert_accomplishment), [public.fn_pbs_upsert_vibe](functions-public.md#publicfn_pbs_upsert_vibe), [public.fn_pbs_witness](functions-public.md#publicfn_pbs_witness), [public.fn_peek_rider_code](functions-public.md#publicfn_peek_rider_code), [public.fn_platform_staff_list](functions-public.md#publicfn_platform_staff_list), [public.fn_post_event_update](functions-public.md#publicfn_post_event_update), [public.fn_record_spot_permission](functions-public.md#publicfn_record_spot_permission), [public.fn_redeem_rider_code](functions-public.md#publicfn_redeem_rider_code), [public.fn_remove_connection](functions-public.md#publicfn_remove_connection), [public.fn_remove_event_route](functions-public.md#publicfn_remove_event_route), [public.fn_remove_member](functions-public.md#publicfn_remove_member), [public.fn_remove_spot_access](functions-public.md#publicfn_remove_spot_access), [public.fn_report](functions-public.md#publicfn_report), [public.fn_reports](functions-public.md#publicfn_reports), [public.fn_request_connection](functions-public.md#publicfn_request_connection), [public.fn_respond_connection](functions-public.md#publicfn_respond_connection), [public.fn_respond_dm_request](functions-public.md#publicfn_respond_dm_request), [public.fn_review_feedback](functions-public.md#publicfn_review_feedback), [public.fn_review_join_request](functions-public.md#publicfn_review_join_request), [public.fn_review_report](functions-public.md#publicfn_review_report), [public.fn_revoke_event_invite](functions-public.md#publicfn_revoke_event_invite), [public.fn_revoke_spot_permission](functions-public.md#publicfn_revoke_spot_permission), [public.fn_rode_with_suggestions](functions-public.md#publicfn_rode_with_suggestions), [public.fn_save_spot](functions-public.md#publicfn_save_spot), [public.fn_search_riders](functions-public.md#publicfn_search_riders), [public.fn_send_feedback](functions-public.md#publicfn_send_feedback), [public.fn_send_message](functions-public.md#publicfn_send_message), [public.fn_set_event_details](functions-public.md#publicfn_set_event_details), [public.fn_set_event_role](functions-public.md#publicfn_set_event_role), [public.fn_set_event_route](functions-public.md#publicfn_set_event_route), [public.fn_set_member_role](functions-public.md#publicfn_set_member_role), [public.fn_set_muted](functions-public.md#publicfn_set_muted), [public.fn_set_my_stats_sharing](functions-public.md#publicfn_set_my_stats_sharing), [public.fn_set_org_stats_sharing](functions-public.md#publicfn_set_org_stats_sharing), [public.fn_set_platform_role](functions-public.md#publicfn_set_platform_role), [public.fn_set_spot_host](functions-public.md#publicfn_set_spot_host), [public.fn_share_spot](functions-public.md#publicfn_share_spot), [public.fn_show_crew_on_profile](functions-public.md#publicfn_show_crew_on_profile), [public.fn_staff_actions](functions-public.md#publicfn_staff_actions), [public.fn_start_dm](functions-public.md#publicfn_start_dm), [public.fn_submit_rsvp](functions-public.md#publicfn_submit_rsvp), [public.fn_unblock_rider](functions-public.md#publicfn_unblock_rider), [public.fn_update_event](functions-public.md#publicfn_update_event), [public.fn_update_spot_permission](functions-public.md#publicfn_update_spot_permission)
+**Called by:** [private.fn_admin_entity](functions-private.md#privatefn_admin_entity), [public.fn_admin_create](functions-public.md#publicfn_admin_create), [public.fn_admin_delete](functions-public.md#publicfn_admin_delete), [public.fn_admin_edit](functions-public.md#publicfn_admin_edit), [public.fn_admin_review_conversation](functions-public.md#publicfn_admin_review_conversation), [public.fn_admin_rider](functions-public.md#publicfn_admin_rider), [public.fn_admin_rider_search](functions-public.md#publicfn_admin_rider_search), [public.fn_archive_spot](functions-public.md#publicfn_archive_spot), [public.fn_block_rider](functions-public.md#publicfn_block_rider), [public.fn_check_in](functions-public.md#publicfn_check_in), [public.fn_close_org](functions-public.md#publicfn_close_org), [public.fn_create_event](functions-public.md#publicfn_create_event), [public.fn_create_org](functions-public.md#publicfn_create_org), [public.fn_delete_event](functions-public.md#publicfn_delete_event), [public.fn_delete_message](functions-public.md#publicfn_delete_message), [public.fn_delete_spot](functions-public.md#publicfn_delete_spot), [public.fn_delete_spot_permission](functions-public.md#publicfn_delete_spot_permission), [public.fn_event_view_as](functions-public.md#publicfn_event_view_as), [public.fn_feedback_list](functions-public.md#publicfn_feedback_list), [public.fn_file_event_report](functions-public.md#publicfn_file_event_report), [public.fn_find_rider](functions-public.md#publicfn_find_rider), [public.fn_invite_to_event](functions-public.md#publicfn_invite_to_event), [public.fn_invite_to_org](functions-public.md#publicfn_invite_to_org), [public.fn_join_org](functions-public.md#publicfn_join_org), [public.fn_leave_org](functions-public.md#publicfn_leave_org), [public.fn_mark_read](functions-public.md#publicfn_mark_read), [public.fn_moderate](functions-public.md#publicfn_moderate), [public.fn_my_rider_code](functions-public.md#publicfn_my_rider_code), [public.fn_my_staff](functions-public.md#publicfn_my_staff), [public.fn_notification_settings](functions-public.md#publicfn_notification_settings), [public.fn_pbs_answer_migration](functions-public.md#publicfn_pbs_answer_migration), [public.fn_pbs_award](functions-public.md#publicfn_pbs_award), [public.fn_pbs_cancel_migration](functions-public.md#publicfn_pbs_cancel_migration), [public.fn_pbs_challenge](functions-public.md#publicfn_pbs_challenge), [public.fn_pbs_challenge_washer](functions-public.md#publicfn_pbs_challenge_washer), [public.fn_pbs_challenges](functions-public.md#publicfn_pbs_challenges), [public.fn_pbs_claim_holder](functions-public.md#publicfn_pbs_claim_holder), [public.fn_pbs_create_my_holder](functions-public.md#publicfn_pbs_create_my_holder), [public.fn_pbs_decide_migration](functions-public.md#publicfn_pbs_decide_migration), [public.fn_pbs_edit_award](functions-public.md#publicfn_pbs_edit_award), [public.fn_pbs_grant_role](functions-public.md#publicfn_pbs_grant_role), [public.fn_pbs_log_award](functions-public.md#publicfn_pbs_log_award), [public.fn_pbs_me](functions-public.md#publicfn_pbs_me), [public.fn_pbs_moves_to_decide](functions-public.md#publicfn_pbs_moves_to_decide), [public.fn_pbs_my_awards](functions-public.md#publicfn_pbs_my_awards), [public.fn_pbs_rename_my_holder](functions-public.md#publicfn_pbs_rename_my_holder), [public.fn_pbs_request_migration](functions-public.md#publicfn_pbs_request_migration), [public.fn_pbs_rule_challenge](functions-public.md#publicfn_pbs_rule_challenge), [public.fn_pbs_set_role](functions-public.md#publicfn_pbs_set_role), [public.fn_pbs_set_washer_photo](functions-public.md#publicfn_pbs_set_washer_photo), [public.fn_pbs_staff_create_holder](functions-public.md#publicfn_pbs_staff_create_holder), [public.fn_pbs_staff_list](functions-public.md#publicfn_pbs_staff_list), [public.fn_pbs_staff_record_witness](functions-public.md#publicfn_pbs_staff_record_witness), [public.fn_pbs_stamp](functions-public.md#publicfn_pbs_stamp), [public.fn_pbs_stamp_defaults](functions-public.md#publicfn_pbs_stamp_defaults), [public.fn_pbs_stamp_queue](functions-public.md#publicfn_pbs_stamp_queue), [public.fn_pbs_upsert_accomplishment](functions-public.md#publicfn_pbs_upsert_accomplishment), [public.fn_pbs_upsert_vibe](functions-public.md#publicfn_pbs_upsert_vibe), [public.fn_pbs_witness](functions-public.md#publicfn_pbs_witness), [public.fn_peek_rider_code](functions-public.md#publicfn_peek_rider_code), [public.fn_platform_staff_list](functions-public.md#publicfn_platform_staff_list), [public.fn_post_event_update](functions-public.md#publicfn_post_event_update), [public.fn_push_devices](functions-public.md#publicfn_push_devices), [public.fn_push_remove_device](functions-public.md#publicfn_push_remove_device), [public.fn_push_subscribe](functions-public.md#publicfn_push_subscribe), [public.fn_push_test](functions-public.md#publicfn_push_test), [public.fn_push_unsubscribe](functions-public.md#publicfn_push_unsubscribe), [public.fn_record_spot_permission](functions-public.md#publicfn_record_spot_permission), [public.fn_redeem_rider_code](functions-public.md#publicfn_redeem_rider_code), [public.fn_remove_connection](functions-public.md#publicfn_remove_connection), [public.fn_remove_event_route](functions-public.md#publicfn_remove_event_route), [public.fn_remove_member](functions-public.md#publicfn_remove_member), [public.fn_remove_spot_access](functions-public.md#publicfn_remove_spot_access), [public.fn_report](functions-public.md#publicfn_report), [public.fn_reports](functions-public.md#publicfn_reports), [public.fn_request_connection](functions-public.md#publicfn_request_connection), [public.fn_respond_connection](functions-public.md#publicfn_respond_connection), [public.fn_respond_dm_request](functions-public.md#publicfn_respond_dm_request), [public.fn_review_feedback](functions-public.md#publicfn_review_feedback), [public.fn_review_join_request](functions-public.md#publicfn_review_join_request), [public.fn_review_report](functions-public.md#publicfn_review_report), [public.fn_revoke_event_invite](functions-public.md#publicfn_revoke_event_invite), [public.fn_revoke_spot_permission](functions-public.md#publicfn_revoke_spot_permission), [public.fn_rode_with_suggestions](functions-public.md#publicfn_rode_with_suggestions), [public.fn_save_spot](functions-public.md#publicfn_save_spot), [public.fn_search_riders](functions-public.md#publicfn_search_riders), [public.fn_send_feedback](functions-public.md#publicfn_send_feedback), [public.fn_send_message](functions-public.md#publicfn_send_message), [public.fn_set_event_details](functions-public.md#publicfn_set_event_details), [public.fn_set_event_role](functions-public.md#publicfn_set_event_role), [public.fn_set_event_route](functions-public.md#publicfn_set_event_route), [public.fn_set_member_role](functions-public.md#publicfn_set_member_role), [public.fn_set_muted](functions-public.md#publicfn_set_muted), [public.fn_set_my_stats_sharing](functions-public.md#publicfn_set_my_stats_sharing), [public.fn_set_notification_settings](functions-public.md#publicfn_set_notification_settings), [public.fn_set_org_stats_sharing](functions-public.md#publicfn_set_org_stats_sharing), [public.fn_set_platform_role](functions-public.md#publicfn_set_platform_role), [public.fn_set_spot_host](functions-public.md#publicfn_set_spot_host), [public.fn_share_spot](functions-public.md#publicfn_share_spot), [public.fn_show_crew_on_profile](functions-public.md#publicfn_show_crew_on_profile), [public.fn_staff_actions](functions-public.md#publicfn_staff_actions), [public.fn_start_dm](functions-public.md#publicfn_start_dm), [public.fn_submit_rsvp](functions-public.md#publicfn_submit_rsvp), [public.fn_unblock_rider](functions-public.md#publicfn_unblock_rider), [public.fn_update_event](functions-public.md#publicfn_update_event), [public.fn_update_spot_permission](functions-public.md#publicfn_update_spot_permission)
 
 ## private.fn_rode_with
 
@@ -682,6 +730,18 @@ plpgsql · security definer (runs with the owner's rights) · volatile · create
 
 **Trigger on:** [public.event_role](events.md#publicevent_role)
 
+## private.fn_tr_message_push
+
+- `fn_tr_message_push()` → `trigger`
+
+plpgsql · security definer (runs with the owner's rights) · volatile · anon, authenticated may execute it (for policies and views), but the API doesn't expose `private` · created in `036_push_notifications`
+
+**Reads:** [public.conversation](messaging.md#publicconversation), [public.conversation_member](messaging.md#publicconversation_member), [public.event](events.md#publicevent), [public.notification_setting](messaging.md#publicnotification_setting), [public.org](crews.md#publicorg), [public.push_subscription](messaging.md#publicpush_subscription), [public.rider](riders.md#publicrider)
+
+**Calls:** [private.fn_is_blocked](functions-private.md#privatefn_is_blocked), [private.fn_push_post](functions-private.md#privatefn_push_post), [private.fn_unread_total](functions-private.md#privatefn_unread_total)
+
+**Trigger on:** [public.message](messaging.md#publicmessage)
+
 ## private.fn_tr_org_chat
 
 - `fn_tr_org_chat()` → `trigger`
@@ -753,3 +813,13 @@ plpgsql · security definer (runs with the owner's rights) · volatile · authen
 **Calls:** [private.fn_can_manage_event](functions-private.md#privatefn_can_manage_event)
 
 **Trigger on:** [public.event_rsvp](events.md#publicevent_rsvp)
+
+## private.fn_unread_total
+
+- `fn_unread_total(p_rider uuid)` → `integer`
+
+sql · security definer (runs with the owner's rights) · stable · created in `036_push_notifications`
+
+**Reads:** [public.conversation_member](messaging.md#publicconversation_member), [public.message](messaging.md#publicmessage)
+
+**Called by:** [private.fn_tr_message_push](functions-private.md#privatefn_tr_message_push), [public.fn_push_test](functions-public.md#publicfn_push_test)

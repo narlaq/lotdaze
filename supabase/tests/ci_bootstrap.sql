@@ -28,3 +28,65 @@ ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 GRANT USAGE ON SCHEMA storage TO anon, authenticated;
 GRANT ALL ON storage.objects TO authenticated;
 GRANT SELECT ON storage.buckets TO anon, authenticated;
+
+-- Stand-in for pg_net (Supabase's async HTTP extension, 036 push notifications). The real http_post
+-- queues the request and a background worker sends it; here it only records the request, so the tests
+-- can read what would have gone to the Worker. _http_response is where the real one leaves replies.
+CREATE SCHEMA net;
+CREATE TABLE net.http_request_queue
+(
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+    , method TEXT NOT NULL
+    , url TEXT NOT NULL
+    , headers JSONB
+    , body JSONB
+    , timeout_milliseconds INT
+);
+CREATE TABLE net._http_response
+(
+    id BIGINT
+    , status_code INT
+    , content_type TEXT
+    , headers JSONB
+    , content TEXT
+    , timed_out BOOLEAN
+    , error_msg TEXT
+    , created TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE FUNCTION net.http_post
+(
+    url TEXT
+    , body JSONB DEFAULT '{}'
+    , params JSONB DEFAULT '{}'
+    , headers JSONB DEFAULT '{"Content-Type": "application/json"}'
+    , timeout_milliseconds INT DEFAULT 5000
+)
+RETURNS BIGINT
+LANGUAGE sql
+AS $$
+    INSERT INTO net.http_request_queue
+    (
+        method
+        , url
+        , headers
+        , body
+        , timeout_milliseconds
+    )
+    VALUES
+    (
+        'POST'
+        , url
+        , headers
+        , body
+        , timeout_milliseconds
+    )
+    RETURNING id;
+$$;
+
+-- Stand-in for Supabase Vault's decrypted view (the real one decrypts vault.secrets on read).
+CREATE SCHEMA vault;
+CREATE TABLE vault.decrypted_secrets
+(
+    name TEXT PRIMARY KEY
+    , decrypted_secret TEXT
+);

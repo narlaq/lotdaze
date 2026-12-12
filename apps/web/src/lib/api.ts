@@ -1156,6 +1156,41 @@ export function useReviewFeedback() {
 }
 
 // =============================================================================
+// Notifications (036): settings and this rider's devices. Turning a device on/off is lib/push.ts.
+// =============================================================================
+export type NotificationSettings = { show_preview: boolean; dm: boolean; event_chat: boolean; crew_chat: boolean; push_ready: boolean }
+export const useNotificationSettings = () =>
+  useQuery({
+    queryKey: ['notification-settings'],
+    queryFn: async () => ok(await supabase.rpc('fn_notification_settings'))[0] as NotificationSettings
+  })
+
+export function useSetNotificationSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: Partial<Pick<NotificationSettings, 'show_preview' | 'dm' | 'event_chat' | 'crew_chat'>>) =>
+      ok(await supabase.rpc('fn_set_notification_settings', {
+        p_show_preview: v.show_preview, p_dm: v.dm, p_event_chat: v.event_chat, p_crew_chat: v.crew_chat
+      })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notification-settings'] })
+  })
+}
+
+export const usePushDevices = () =>
+  useQuery({ queryKey: ['push-devices'], queryFn: async () => ok(await supabase.rpc('fn_push_devices')) })
+
+export function useRemovePushDevice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => ok(await supabase.rpc('fn_push_remove_device', { p_device: id })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['push-devices'] })
+  })
+}
+
+export const useSendTestPush = () =>
+  useMutation({ mutationFn: async () => ok(await supabase.rpc('fn_push_test')) as number })
+
+// =============================================================================
 // Admin panel (034): acting on reports, riders, platform staff, the action log, the data editor
 // =============================================================================
 /** Why the app can't load my profile: 'suspended' (with the moderators' note) or 'deleted'. No row = no profile yet. */
