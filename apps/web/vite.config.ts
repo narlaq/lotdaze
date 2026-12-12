@@ -39,6 +39,8 @@ export default defineConfig(({ mode, command }) => {
         navigateFallbackDenylist: [/^\/auth\//, /^\/api\//, /^\/washers\//],
         // The map code (~1 MB) only loads when a route is on screen; don't make every install download it.
         globIgnores: ['**/RouteMap-*'],
+        // Notifications: public/push-sw.js shows them and opens the chat when tapped (docs/notifications.md).
+        importScripts: ['/push-sw.js'],
         runtimeCaching: []
       }
     })

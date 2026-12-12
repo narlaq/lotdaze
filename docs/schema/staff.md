@@ -69,7 +69,7 @@ Table · RLS on · App roles can: authenticated: SELECT · created in `006_decor
 
 **Updated by:** [public.fn_admin_edit](functions-public.md#publicfn_admin_edit)
 
-**Read by functions:** [private.fn_setting](functions-private.md#privatefn_setting), [public.fn_admin_list](functions-public.md#publicfn_admin_list), [public.fn_admin_record](functions-public.md#publicfn_admin_record)
+**Read by functions:** [private.fn_push_post](functions-private.md#privatefn_push_post), [private.fn_setting](functions-private.md#privatefn_setting), [public.fn_admin_list](functions-public.md#publicfn_admin_list), [public.fn_admin_record](functions-public.md#publicfn_admin_record)
 
 **Row-level security policies:**
 

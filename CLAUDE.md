@@ -94,7 +94,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-12-11)
+## Status (2026-12-12)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -162,10 +162,20 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   anywhere in a handle or display name (LIKE wildcards escaped), exact handle first. App: one search box on People,
   results open the profile; a profile you can't see yet falls back to `fn_find_rider` (handle, name, picture, Add);
   Welcome has the search box ticked by default.
-  Scenario test: 476 checks.
+  036 push notifications (docs/notifications.md): `push_subscription` (devices; only real push-service hosts, 10 per
+  rider, a device moves to whoever signs in), `notification_setting` (show_preview **off** by default — lock screen says
+  "New message from @x", no chat name or text; dm / event_chat / crew_chat on), trigger `tr_message_push` → one
+  `net.http_post` (pg_net) per message to the Worker `/api/push/send` with the Vault secret `push_hook_secret`; never
+  blocks a send; skips system notes, muted chats, blocked riders, closed/declined chats; locations never show
+  coordinates; `fn_push_test`; `private.fn_push_collect` (pg_cron 5 min) drops gone devices; `push_send` logs counts,
+  never text. Worker `worker/push.ts`: RFC 8291 encryption + VAPID with WebCrypto (matches the RFC example). App:
+  Me → Notifications, Messages prompt card, `public/push-sw.js` (via workbox importScripts), icon badge, live refresh.
+  CI stubs pg_net and Vault in `ci_bootstrap.sql`. Setup needs keys from `scripts/push/new-push-keys.html` in
+  Cloudflare (as Secrets) and the hook secret in Vault — not in the repo.
+  Scenario test: 502 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
-  CI stubs Supabase Storage tables in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
+  CI stubs Supabase Storage tables (and pg_net + Vault, 036) in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
 - Design: docs/frontend-design.md + mockup canvas. Marker labels chosen; tagged empty states and
   sticker-bombed garage adopted.
 - Web app (alpha): `apps/web` — React 19 + TS + Vite + TanStack Query + supabase-js, PWA. Screens:
@@ -205,7 +215,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   and spot Edit → Worker `/api/places` (`worker/places.ts`; signed-in only, 1-day cache) → Geoapify (secret
   `GEOAPIFY_KEY`; free 3,000/day, "Powered by Geoapify" link) with Photon as backup. Picking fills the address
   and the pin. Scaling options and costs are in the doc.
-- Not built yet in the app: video (links only for now), crew search/discovery, crew logos, push notifications.
+- Not built yet in the app: video (links only for now), crew search/discovery, crew logos.
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
 - Next: Proper BoltStack — questions 1–7 in docs/boltstack-public.md (permanent address before printing QR

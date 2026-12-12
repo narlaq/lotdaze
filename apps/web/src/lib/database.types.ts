@@ -1519,6 +1519,44 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     }
                   ]
+                },"notification_setting": {
+                  Row: {
+                    "crew_chat": boolean,"dm": boolean,"event_chat": boolean,"rider_id": string,"show_preview": boolean,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "crew_chat"?: boolean,"dm"?: boolean,"event_chat"?: boolean,"rider_id": string,"show_preview"?: boolean,"updated_at"?: string
+                  }
+                  Update: {
+                    "crew_chat"?: boolean,"dm"?: boolean,"event_chat"?: boolean,"rider_id"?: string,"show_preview"?: boolean,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_setting_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: true
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "notification_setting_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: true
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "notification_setting_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: true
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "notification_setting_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: true
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    }
+                  ]
                 },"org": {
                   Row: {
                     "avatar_url": string | null,"bio": string | null,"created_at": string,"created_by": string,"home_area": string | null,"instagram": string | null,"is_listed": boolean,"join_policy": Database["public"]['Enums']["join_policy"],"name": string,"org_id": string,"org_type": string,"parent_org_id": string | null,"roster_public": boolean,"share_stats": boolean,"slug": string,"status": Database["public"]['Enums']["record_status"],"updated_at": string
@@ -1725,6 +1763,88 @@ isOneToOne: false
       referencedColumns: ["rider_id"]
     },{
       foreignKeyName: "platform_staff_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    }
+                  ]
+                },"push_send": {
+                  Row: {
+                    "created_at": string,"devices": number,"fail_count": number | null,"gone_count": number | null,"kind": string,"message_id": string | null,"ok_count": number | null,"processed_at": string | null,"push_send_id": number,"recipients": number,"request_id": number | null,"rider_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"devices": number,"fail_count"?: number | null,"gone_count"?: number | null,"kind": string,"message_id"?: string | null,"ok_count"?: number | null,"processed_at"?: string | null,"push_send_id"?: never,"recipients": number,"request_id"?: number | null,"rider_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"devices"?: number,"fail_count"?: number | null,"gone_count"?: number | null,"kind"?: string,"message_id"?: string | null,"ok_count"?: number | null,"processed_at"?: string | null,"push_send_id"?: never,"recipients"?: number,"request_id"?: number | null,"rider_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "push_send_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "message"
+      referencedColumns: ["message_id"]
+    },{
+      foreignKeyName: "push_send_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "push_send_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "push_send_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "push_send_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_rider_profile"
+      referencedColumns: ["rider_id"]
+    }
+                  ]
+                },"push_subscription": {
+                  Row: {
+                    "auth": string,"created_at": string,"device": string | null,"endpoint": string,"fail_count": number,"last_seen_at": string,"last_success_at": string | null,"p256dh": string,"push_subscription_id": string,"rider_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth": string,"created_at"?: string,"device"?: string | null,"endpoint": string,"fail_count"?: number,"last_seen_at"?: string,"last_success_at"?: string | null,"p256dh": string,"push_subscription_id"?: string,"rider_id": string
+                  }
+                  Update: {
+                    "auth"?: string,"created_at"?: string,"device"?: string | null,"endpoint"?: string,"fail_count"?: number,"last_seen_at"?: string,"last_success_at"?: string | null,"p256dh"?: string,"push_subscription_id"?: string,"rider_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "push_subscription_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "rider"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "push_subscription_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_me"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "push_subscription_rider_id_fkey"
+      columns: ["rider_id"]
+isOneToOne: false
+      referencedRelation: "vw_my_connections"
+      referencedColumns: ["rider_id"]
+    },{
+      foreignKeyName: "push_subscription_rider_id_fkey"
       columns: ["rider_id"]
 isOneToOne: false
       referencedRelation: "vw_rider_profile"
@@ -3097,6 +3217,11 @@ isOneToOne: false
               "reason": string,"since": string,"status": string
             }[]
                            },
+"fn_notification_settings":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "crew_chat": boolean,"dm": boolean,"event_chat": boolean,"push_ready": boolean,"show_preview": boolean
+            }[]
+                           },
 "fn_pbs_answer_migration":
 { Args: { "p_confirm": boolean,"p_migration": string }; Returns: undefined
                            },
@@ -3266,6 +3391,23 @@ isOneToOne: false
 { Args: { "p_area"?: string,"p_from"?: string,"p_to"?: string }; Returns: {
               "area": string,"checked_in_on_app": number,"events": number,"fixed_spot_events": number,"headcount": number,"incident_free_events": number,"incidents": number,"left_clean_pct": number,"month": string,"officials_coordinated_pct": number,"permission_confirmed_pct": number,"police_contacts": Json,"ride_outs": number
             }[]
+                           },
+"fn_push_devices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"device": string,"endpoint": string,"last_success_at": string,"push_subscription_id": string
+            }[]
+                           },
+"fn_push_remove_device":
+{ Args: { "p_device": string }; Returns: undefined
+                           },
+"fn_push_subscribe":
+{ Args: { "p_auth": string,"p_device"?: string,"p_endpoint": string,"p_p256dh": string }; Returns: string
+                           },
+"fn_push_test":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"fn_push_unsubscribe":
+{ Args: { "p_endpoint": string }; Returns: undefined
                            },
 "fn_record_spot_permission":
 { Args: { "p_document_url"?: string,"p_expires_on"?: string,"p_granted_by_contact"?: string,"p_granted_by_name"?: string,"p_granted_on"?: string,"p_permission_type": string,"p_scope_notes"?: string,"p_spot": string }; Returns: {
@@ -3558,6 +3700,9 @@ isOneToOne: false
                            },
 "fn_set_my_stats_sharing":
 { Args: { "p_share": boolean }; Returns: undefined
+                           },
+"fn_set_notification_settings":
+{ Args: { "p_crew_chat"?: boolean,"p_dm"?: boolean,"p_event_chat"?: boolean,"p_show_preview"?: boolean }; Returns: undefined
                            },
 "fn_set_org_stats_sharing":
 { Args: { "p_org": string,"p_share": boolean }; Returns: undefined
