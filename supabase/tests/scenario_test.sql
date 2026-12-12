@@ -2137,6 +2137,9 @@ SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'see you there');
 SELECT pg_temp.expect('with previews on: the sender and the message',
     (SELECT (notifications -> 0 -> 'payload' ->> 'title') || ' / ' || (notifications -> 0 -> 'payload' ->> 'body') FROM last_push),
     '@cole.12oclock / see you there');
+SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'you going to {{event:' || (SELECT event_id FROM event ORDER BY created_at LIMIT 1) || '}} later?');
+SELECT pg_temp.expect('a linked event shows as #event on the lock screen, never its token (037)',
+    (SELECT notifications -> 0 -> 'payload' ->> 'body' FROM last_push), 'you going to #event later?');
 SELECT fn_push_subscribe('https://web.push.apple.com/cole-phone', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', 'iPhone · Safari');
 SELECT FROM fn_send_message((SELECT dm FROM push_conv), 'one more');
 SELECT pg_temp.expect('the sender never gets their own message',

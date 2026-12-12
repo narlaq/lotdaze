@@ -15,7 +15,7 @@ import { ReportForm } from '../components/Report'
 import { deleteMessage, markRead, useEvent, useEventConversationId, useFriends, useMe, useSendMessage, useSetMuted, useThread, type ThreadMessage } from '../lib/api'
 import { errText, fmtDay, fmtDayTime } from '../lib/format'
 import { supabase } from '../lib/supabase'
-import { eventToken, parseMessage, snippet } from '../lib/tokens'
+import { eventLabel, parseMessage, snippet, stillLinked, toSendable, unlink, type LinkedEvent } from '../lib/tokens'
 import { enterSends, hasTouchKeyboard } from '../lib/composer'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -56,6 +56,7 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
   const [text, setText] = useState('')
   const [quote, setQuote] = useState<ThreadMessage | null>(null)
   const [picker, setPicker] = useState<'@' | '#' | null>(null)
+  const [linked, setLinked] = useState<LinkedEvent[]>([])   // event names in the box and the events they mean
   const [open, setOpen] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [unseen, setUnseen] = useState(0)
@@ -125,8 +126,8 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
     const body = text.trim()
     if (!body || send.isPending) return                 // no double sends
     setErr(null)
-    send.mutate({ body, replyTo: quote?.message_id }, {
-      onSuccess: () => { setText(''); setQuote(null) },
+    send.mutate({ body: toSendable(body, linked), replyTo: quote?.message_id }, {
+      onSuccess: () => { setText(''); setQuote(null); setLinked([]) },
       onError: (e) => setErr(errText(e))                // the text stays in the box to try again
     })
   }
@@ -182,7 +183,17 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
       </div>
 
       {err && <p className="error" style={{ margin: '6px 10px' }} role="alert">{err}</p>}
-      {picker && <Picker kind={picker} onPick={(t) => { setText((x) => (x ? x + ' ' : '') + t + ' '); setPicker(null) }} onClose={() => setPicker(null)} />}
+      {picker && <Picker kind={picker} onClose={() => setPicker(null)} onPick={(pick) => {
+        let words = pick.handle ? '@' + pick.handle : ''
+        if (pick.event) {
+          words = eventLabel(pick.event.title, pick.event.day, stillLinked(text, linked))
+          const label = words
+          setLinked((l) => [...l.filter((x) => x.label !== label), { label, id: pick.event!.id }])
+        }
+        setText((x) => (x && !x.endsWith(' ') ? x + ' ' : x) + words + ' ')
+        setPicker(null)
+        box.current?.focus()
+      }} />}
       {!readOnly && !c.is_incoming_request && (
         <footer>
           {quote && (
@@ -192,6 +203,19 @@ function Thread({ conversationId, backTo }: { conversationId: string; backTo: st
                 <span className="quote-text">{snippet(quote.body)}</span>
               </div>
               <button className="icon-btn" style={{ border: 0 }} aria-label="Cancel quote" onClick={() => setQuote(null)}><CloseIcon size={16} /></button>
+            </div>
+          )}
+          {stillLinked(text, linked).length > 0 && (
+            <div className="badges" style={{ padding: '0 10px 6px', alignItems: 'center' }} aria-label="Events this message links">
+              <span className="tiny muted">Links:</span>
+              {stillLinked(text, linked).map((l) => (
+                <span key={l.id} className="chip" style={{ maxWidth: '100%', paddingRight: 4 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
+                  <button type="button" aria-label={`Remove ${l.label}`}
+                    style={{ border: 0, background: 'none', color: 'inherit', cursor: 'pointer', minWidth: 28, minHeight: 28, padding: 0, fontWeight: 800 }}
+                    onClick={() => { setText(unlink(text, l.label)); setLinked((all) => all.filter((x) => x.label !== l.label)) }}>✕</button>
+                </span>
+              ))}
             </div>
           )}
           <div className="composer">
@@ -278,15 +302,17 @@ function EventChip({ id }: { id: string }) {
   )
 }
 
-function Picker({ kind, onPick, onClose }: { kind: '@' | '#'; onPick: (token: string) => void; onClose: () => void }) {
+type Pick = { handle?: string; event?: { id: string; title: string; day: string } }
+function Picker({ kind, onPick, onClose }: { kind: '@' | '#'; onPick: (pick: Pick) => void; onClose: () => void }) {
   const friends = useFriends()
   const events = useQuery({
     queryKey: ['picker-events'], enabled: kind === '#',
     queryFn: async () => (await supabase.from('vw_upcoming_events').select('event_id, title, starts_at').limit(20)).data ?? []
   })
   const items = kind === '@'
-    ? (friends.data ?? []).map((f) => ({ key: f.rider_id!, label: '@' + f.handle, token: '@' + f.handle }))
-    : (events.data ?? []).map((e) => ({ key: e.event_id!, label: `${e.title} · ${fmtDay(e.starts_at!)}`, token: eventToken(e.event_id!) }))
+    ? (friends.data ?? []).map((f) => ({ key: f.rider_id!, label: '@' + f.handle, pick: { handle: f.handle! } as Pick }))
+    : (events.data ?? []).map((e) => ({ key: e.event_id!, label: `${e.title} · ${fmtDay(e.starts_at!)}`,
+        pick: { event: { id: e.event_id!, title: e.title!, day: fmtDay(e.starts_at!) } } as Pick }))
   return (
     <div className="card" style={{ margin: '0 10px 6px', maxHeight: 220, overflowY: 'auto', padding: 0 }}>
       <div className="row" style={{ padding: '6px 12px', borderBottom: '1px solid var(--line)' }}>
@@ -295,7 +321,7 @@ function Picker({ kind, onPick, onClose }: { kind: '@' | '#'; onPick: (token: st
       </div>
       {items.length === 0 && <p className="small muted" style={{ margin: 12 }}>{kind === '@' ? 'No friends yet.' : 'No upcoming events you can see.'}</p>}
       {items.map((i) => (
-        <button key={i.key} onClick={() => onPick(i.token)} style={{ display: 'block', width: '100%', textAlign: 'left', minHeight: 44, padding: '0 12px', border: 0, borderBottom: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700 }}>{i.label}</button>
+        <button key={i.key} onClick={() => onPick(i.pick)} style={{ display: 'block', width: '100%', textAlign: 'left', minHeight: 44, padding: '0 12px', border: 0, borderBottom: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700 }}>{i.label}</button>
       ))}
     </div>
   )

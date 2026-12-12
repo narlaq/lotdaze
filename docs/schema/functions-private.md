@@ -734,7 +734,7 @@ plpgsql · security definer (runs with the owner's rights) · volatile · create
 
 - `fn_tr_message_push()` → `trigger`
 
-plpgsql · security definer (runs with the owner's rights) · volatile · anon, authenticated may execute it (for policies and views), but the API doesn't expose `private` · created in `036_push_notifications`
+plpgsql · security definer (runs with the owner's rights) · volatile · anon, authenticated may execute it (for policies and views), but the API doesn't expose `private` · created in `036_push_notifications`, last changed in `037_push_event_links`
 
 **Reads:** [public.conversation](messaging.md#publicconversation), [public.conversation_member](messaging.md#publicconversation_member), [public.event](events.md#publicevent), [public.notification_setting](messaging.md#publicnotification_setting), [public.org](crews.md#publicorg), [public.push_subscription](messaging.md#publicpush_subscription), [public.rider](riders.md#publicrider)
 
