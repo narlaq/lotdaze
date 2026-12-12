@@ -172,7 +172,11 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   Me → Notifications, Messages prompt card, `public/push-sw.js` (via workbox importScripts), icon badge, live refresh.
   CI stubs pg_net and Vault in `ci_bootstrap.sql`. Setup needs keys from `scripts/push/new-push-keys.html` in
   Cloudflare (as Secrets) and the hook secret in Vault — not in the repo.
-  Scenario test: 502 checks.
+  037: lock-screen previews show linked events as "#event", never the `{{event:…}}` token. Composer: picking an
+  event puts "#Title" in the box (a "Links:" chip strip above shows what will become a card; ✕ removes it) and
+  `toSendable` swaps names for tokens on send (`lib/tokens.ts`); same-named events get the day added.
+  Brave desktop needs "Use Google services for push messaging" — the app says so (docs/notifications.md).
+  Scenario test: 503 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables (and pg_net + Vault, 036) in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
