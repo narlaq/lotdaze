@@ -85,6 +85,11 @@ export function Me() {
 
       <StaffLinks />
 
+      <Link to="/me/notifications" className="card row" style={{ textDecoration: 'none' }} aria-label="Notifications">
+        <div className="grow"><b>Notifications</b>
+          <div className="small muted">Get notified about messages · what your lock screen shows</div></div>
+        <span aria-hidden>›</span>
+      </Link>
       <Link to="/me/privacy" className="card row" style={{ textDecoration: 'none' }} aria-label="Privacy">
         <div className="grow"><b>Privacy</b>
           <div className="small muted">Who can find you, see your details, message you · blocked riders</div></div>

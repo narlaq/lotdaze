@@ -46,6 +46,7 @@ Reads, writes and calls are found by reading each function's text: close, not pe
 | [fn_my_rider_code](#publicfn_my_rider_code) | authenticated | rider_code | yes |
 | [fn_my_staff](#publicfn_my_staff) | authenticated |  | yes |
 | [fn_my_status](#publicfn_my_status) | authenticated |  | yes |
+| [fn_notification_settings](#publicfn_notification_settings) | authenticated |  | yes |
 | [fn_pbs_answer_migration](#publicfn_pbs_answer_migration) | authenticated | migration | yes |
 | [fn_pbs_award](#publicfn_pbs_award) | authenticated |  | yes |
 | [fn_pbs_cancel_migration](#publicfn_pbs_cancel_migration) | authenticated | migration | yes |
@@ -86,6 +87,11 @@ Reads, writes and calls are found by reading each function's text: close, not pe
 | [fn_platform_staff_list](#publicfn_platform_staff_list) | authenticated |  | yes |
 | [fn_post_event_update](#publicfn_post_event_update) | anon, authenticated | event, event_update | yes |
 | [fn_public_stats](#publicfn_public_stats) | anon, authenticated |  | yes |
+| [fn_push_devices](#publicfn_push_devices) | authenticated |  | yes |
+| [fn_push_remove_device](#publicfn_push_remove_device) | authenticated | push_subscription | yes |
+| [fn_push_subscribe](#publicfn_push_subscribe) | authenticated | push_subscription | yes |
+| [fn_push_test](#publicfn_push_test) | authenticated |  | yes |
+| [fn_push_unsubscribe](#publicfn_push_unsubscribe) | authenticated | push_subscription | yes |
 | [fn_record_spot_permission](#publicfn_record_spot_permission) | authenticated | spot_permission | yes |
 | [fn_redeem_rider_code](#publicfn_redeem_rider_code) | authenticated | connection | yes |
 | [fn_remove_connection](#publicfn_remove_connection) | anon, authenticated | connection | yes |
@@ -115,6 +121,7 @@ Reads, writes and calls are found by reading each function's text: close, not pe
 | [fn_set_member_role](#publicfn_set_member_role) | anon, authenticated | org_member | yes |
 | [fn_set_muted](#publicfn_set_muted) | anon, authenticated | conversation_member | yes |
 | [fn_set_my_stats_sharing](#publicfn_set_my_stats_sharing) | anon, authenticated | rider |  |
+| [fn_set_notification_settings](#publicfn_set_notification_settings) | authenticated | notification_setting | yes |
 | [fn_set_org_stats_sharing](#publicfn_set_org_stats_sharing) | anon, authenticated | org | yes |
 | [fn_set_platform_role](#publicfn_set_platform_role) | authenticated | platform_staff, staff_action | yes |
 | [fn_set_spot_host](#publicfn_set_spot_host) | authenticated | spot_access | yes |
@@ -624,6 +631,18 @@ sql · security definer (runs with the owner's rights) · stable · callable by 
 
 **Reads:** [public.rider](riders.md#publicrider), [public.staff_action](staff.md#publicstaff_action)
 
+## public.fn_notification_settings
+
+- `fn_notification_settings()` → `TABLE(show_preview boolean, dm boolean, event_chat boolean, crew_chat boolean, push_ready boolean)`
+
+sql · security definer (runs with the owner's rights) · stable · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/api.ts`
+
+**Reads:** [public.notification_setting](messaging.md#publicnotification_setting)
+
+**Calls:** [private.fn_push_secret](functions-private.md#privatefn_push_secret), [private.fn_require_me](functions-private.md#privatefn_require_me)
+
 ## public.fn_pbs_answer_migration
 
 - `fn_pbs_answer_migration(p_migration uuid, p_confirm boolean)` → `void`
@@ -1126,6 +1145,70 @@ sql · security definer (runs with the owner's rights) · stable · callable by 
 
 **Calls:** [pbs.fn_setting](functions-pbs.md#pbsfn_setting), [private.fn_setting](functions-private.md#privatefn_setting)
 
+## public.fn_push_devices
+
+- `fn_push_devices()` → `TABLE(push_subscription_id uuid, device text, endpoint text, created_at timestamp with time zone, last_success_at timestamp with time zone)`
+
+sql · security definer (runs with the owner's rights) · stable · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/api.ts`
+
+**Reads:** [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Calls:** [private.fn_require_me](functions-private.md#privatefn_require_me)
+
+## public.fn_push_remove_device
+
+- `fn_push_remove_device(p_device uuid)` → `void`
+
+sql · security definer (runs with the owner's rights) · volatile · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/api.ts`
+
+**Deletes from:** [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Calls:** [private.fn_require_me](functions-private.md#privatefn_require_me)
+
+## public.fn_push_subscribe
+
+- `fn_push_subscribe(p_endpoint text, p_p256dh text, p_auth text, p_device text)` → `uuid`
+
+plpgsql · security definer (runs with the owner's rights) · volatile · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/push.ts`
+
+**Inserts into:** [public.push_subscription](messaging.md#publicpush_subscription) (`auth`, `device`, `endpoint`, `p256dh`, `rider_id`)
+
+**Deletes from:** [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Reads:** [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Calls:** [private.fn_push_endpoint_ok](functions-private.md#privatefn_push_endpoint_ok), [private.fn_require_me](functions-private.md#privatefn_require_me)
+
+## public.fn_push_test
+
+- `fn_push_test()` → `integer`
+
+plpgsql · security definer (runs with the owner's rights) · volatile · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/api.ts`
+
+**Reads:** [public.push_send](messaging.md#publicpush_send), [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Calls:** [private.fn_push_post](functions-private.md#privatefn_push_post), [private.fn_push_secret](functions-private.md#privatefn_push_secret), [private.fn_require_me](functions-private.md#privatefn_require_me), [private.fn_unread_total](functions-private.md#privatefn_unread_total)
+
+## public.fn_push_unsubscribe
+
+- `fn_push_unsubscribe(p_endpoint text)` → `void`
+
+sql · security definer (runs with the owner's rights) · volatile · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/push.ts`
+
+**Deletes from:** [public.push_subscription](messaging.md#publicpush_subscription)
+
+**Calls:** [private.fn_require_me](functions-private.md#privatefn_require_me)
+
 ## public.fn_record_spot_permission
 
 - `fn_record_spot_permission(p_spot uuid, p_permission_type text, p_granted_on date, p_expires_on date, p_granted_by_name text, p_granted_by_contact text, p_scope_notes text, p_document_url text)` → `spot_permission`
@@ -1497,6 +1580,18 @@ sql · security definer (runs with the owner's rights) · volatile · callable b
 sql · security definer (runs with the owner's rights) · volatile · callable by anon, authenticated · created in `009_proving_ground`
 
 **Updates:** [public.rider](riders.md#publicrider) (`share_stats`)
+
+**Calls:** [private.fn_require_me](functions-private.md#privatefn_require_me)
+
+## public.fn_set_notification_settings
+
+- `fn_set_notification_settings(p_show_preview boolean, p_dm boolean, p_event_chat boolean, p_crew_chat boolean)` → `void`
+
+sql · security definer (runs with the owner's rights) · volatile · callable by authenticated · created in `036_push_notifications`
+
+**Used by the app:** `apps/web/src/lib/api.ts`
+
+**Inserts into:** [public.notification_setting](messaging.md#publicnotification_setting) (`crew_chat`, `dm`, `event_chat`, `rider_id`, `show_preview`)
 
 **Calls:** [private.fn_require_me](functions-private.md#privatefn_require_me)
 

@@ -24,6 +24,8 @@ import { AddByCode } from './pages/AddByCode'
 import { MyCode } from './pages/MyCode'
 import { People } from './pages/People'
 import { Privacy } from './pages/Privacy'
+import { Notifications } from './pages/Notifications'
+import { refreshPush } from './lib/push'
 import { RiderProfile } from './pages/RiderProfile'
 import { BoltStack } from './pages/BoltStack'
 import { CrewEdit } from './pages/CrewEdit'
@@ -81,12 +83,34 @@ function useSession() {
   return session
 }
 
+/** Notifications (036): keeps this device's push address current, and when a notification arrives while
+ *  the app is open, refreshes unread counts (and the open chat) right away. Opening one goes to its chat. */
+function PushBridge() {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  useEffect(() => { refreshPush() }, [])
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'lotdaze-push') {
+        qc.invalidateQueries({ queryKey: ['conversations'] })
+        if (e.data.conversation_id) qc.invalidateQueries({ queryKey: ['thread', e.data.conversation_id] })
+      }
+      if (e.data?.type === 'lotdaze-open' && typeof e.data.url === 'string') nav(new URL(e.data.url).pathname)
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [qc, nav])
+  return null
+}
+
 function Shell() {
   const loc = useLocation()
   const showTabs = ['/', '/people', '/messages', '/me'].includes(loc.pathname)
   return (
     <div className="app">
       <GoToRemembered />
+      <PushBridge />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/near" element={<Near />} />
@@ -102,6 +126,7 @@ function Shell() {
         <Route path="/crews" element={<Navigate to="/people?tab=crews" replace />} />
         <Route path="/me/code" element={<MyCode />} />
         <Route path="/me/privacy" element={<Privacy />} />
+        <Route path="/me/notifications" element={<Notifications />} />
         <Route path="/add/:code" element={<AddByCode />} />
         <Route path="/r/:handle" element={<RiderProfile />} />
         <Route path="/c/:slug" element={<CrewPage />} />

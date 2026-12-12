@@ -22,11 +22,13 @@
   // Not secret: the same project address the app already ships in its JavaScript. The Worker
   // calls the database with the rider's own sign-in, never with a service key.
   // (This is the UAT project. When production gets its own Worker, it gets its own address.)
-  "vars": { "SUPABASE_URL": "https://patqhjoxxicpmohrepfu.supabase.co" },
+  // VAPID_SUBJECT: who sends our notifications, for the push services (a URL, so no email in a public repo).
+  // VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / PUSH_HOOK_SECRET are set in the Cloudflare dashboard (docs/notifications.md).
+  "vars": { "SUPABASE_URL": "https://patqhjoxxicpmohrepfu.supabase.co", "VAPID_SUBJECT": "https://lotdaze.recd-it.app" },
   // Branch / PR builds deploy a Preview (`wrangler preview`). Previews don't inherit the settings
   // above, so they're repeated here. Previews talk to the same database, so they share the bucket.
   "previews": {
     "r2_buckets": [{ "binding": "WASHERS", "bucket_name": "lotdaze-washers" }],
-    "vars": { "SUPABASE_URL": "https://patqhjoxxicpmohrepfu.supabase.co" }
+    "vars": { "SUPABASE_URL": "https://patqhjoxxicpmohrepfu.supabase.co", "VAPID_SUBJECT": "https://lotdaze.recd-it.app" }
   }
 }

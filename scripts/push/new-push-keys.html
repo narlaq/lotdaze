@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LotDaze — new push notification keys</title>
+<!--
+  Makes the three values push notifications need (docs/notifications.md, "Setting it up"):
+    VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY  a P-256 key pair: proves to Apple/Google/Mozilla that notifications come from us
+    PUSH_HOOK_SECRET                      a random secret the database sends with each batch, so only it can use the Worker
+  Everything happens in this browser tab with the built-in WebCrypto: no network, nothing saved, nothing sent.
+  Open this file straight from disk (double-click). Copy each value into place, then close the tab.
+-->
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #1b1c1e; background: #f3f2ee; }
+  h1 { font-size: 22px; } code, textarea { font-family: ui-monospace, Consolas, monospace; }
+  .value { background: #fff; border: 1px solid #deddd7; border-radius: 10px; padding: 12px; margin: 12px 0; }
+  .value b { display: block; } .where { font-size: 14px; color: #5d6066; margin: 2px 0 8px; }
+  textarea { width: 100%; box-sizing: border-box; border: 1px solid #deddd7; border-radius: 6px; padding: 8px; font-size: 13px; resize: none; }
+  button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 8px; border: 1px solid #1b1c1e; background: #1b1c1e; color: #fff; cursor: pointer; }
+  button.light { background: #fff; color: #1b1c1e; } .warn { background: #fff4d6; border-radius: 10px; padding: 10px 12px; }
+</style>
+</head>
+<body>
+<h1>New push notification keys</h1>
+<p class="warn">Made in this tab only — nothing is sent anywhere. Treat the <b>private key</b> and the <b>hook secret</b> like passwords:
+  don't paste them into chat, email or the repo. Making new keys later is fine, but everyone has to turn notifications on again.</p>
+<div id="out"></div>
+<p><button class="light" id="again">Make a new set</button></p>
+<script>
+const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const show = (name, value, where) => `
+  <div class="value"><b>${name}</b><div class="where">${where}</div>
+  <textarea rows="2" readonly id="${name}">${value}</textarea>
+  <button onclick="navigator.clipboard.writeText(document.getElementById('${name}').value).then(() => this.textContent = 'Copied ✓')">Copy</button></div>`
+async function make() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const publicKey = b64url(await crypto.subtle.exportKey('raw', pair.publicKey))
+  const privateKey = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d
+  const hookSecret = b64url(crypto.getRandomValues(new Uint8Array(32)))
+  document.getElementById('out').innerHTML =
+    show('VAPID_PUBLIC_KEY', publicKey, 'Cloudflare → lotdaze Worker → Settings → Variables and secrets → Add → type <b>Secret</b>') +
+    show('VAPID_PRIVATE_KEY', privateKey, 'Same place, type <b>Secret</b>') +
+    show('PUSH_HOOK_SECRET', hookSecret, 'Same place, type <b>Secret</b> — <i>and</i> in Supabase’s SQL Editor: <code>SELECT vault.create_secret(\'…this value…\', \'push_hook_secret\');</code>')
+}
+document.getElementById('again').onclick = make
+if (!window.crypto || !crypto.subtle) document.getElementById('out').textContent = 'This browser can’t make keys here — open the file in Chrome, Edge or Firefox.'
+else make()
+</script>
+</body>
+</html>
