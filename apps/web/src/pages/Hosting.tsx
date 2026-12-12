@@ -1,4 +1,4 @@
-// Every event I host (or manage for a crew): upcoming first, then drafts, then past/canceled.
+// Every event I host (or manage for a crew): upcoming first, then drafts, then past/canceled (faded: .card.is-past).
 import { Link } from 'react-router-dom'
 import { BackIcon, PlusIcon } from '../components/Icons'
 import { EmptyState, Title, TypeSticker } from '../components/Street'
@@ -22,7 +22,7 @@ export function Hosting() {
         const v = VIS[e.visibility ?? 'invite_only']
         const needsInvites = e.visibility === 'invite_only' && Number(e.invite_count) === 0 && label === 'Coming up'
         return (
-          <Link key={e.event_id} to={`/e/${e.event_id}/manage`} className="card" style={{ textDecoration: 'none' }}>
+          <Link key={e.event_id} to={`/e/${e.event_id}/manage`} className={label === 'Done & canceled' ? 'card is-past' : 'card'} style={{ textDecoration: 'none' }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span className="ev-time">{fmtDayTime(e.starts_at!)} · {fromNow(e.starts_at!)}</span>
               <TypeSticker code={e.event_type_code} name={e.event_type} />
