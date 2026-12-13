@@ -2238,6 +2238,80 @@ SELECT pg_temp.expect('nobody can remove someone else''s device', (SELECT count(
 SELECT pg_temp.expect_error('the tables are only reachable through the functions', 'SELECT count(*) FROM push_subscription', 'permission denied');
 
 -- =============================================================================
+-- 39. FINDING CREWS (038): search, friends who ride with them, and alerts for joining
+-- =============================================================================
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('crew search matches part of a name',
+    (SELECT string_agg(name, ',') FROM fn_search_orgs('stunt')), 'Kzoo Stunt Crew');
+SELECT pg_temp.expect('…the @slug',
+    (SELECT string_agg(name, ',') FROM fn_search_orgs('@kzoo-stunt')), 'Kzoo Stunt Crew');
+SELECT pg_temp.expect('…and can be narrowed to one kind (Kzoo is a club)',
+    (SELECT count(*) FROM fn_search_orgs('kzoo', 'crew')) || ' ' || (SELECT count(*) FROM fn_search_orgs('kzoo', 'club')), '0 1');
+SELECT pg_temp.expect('one letter isn''t a search; nothing typed lists what''s around',
+    (SELECT count(*) FROM fn_search_orgs('k')) || ' ' || (SELECT count(*) > 0 FROM fn_search_orgs('')), '0 true');
+SELECT pg_temp.expect('closed crews never show up', (SELECT count(*) FROM fn_search_orgs('temp')), 0::bigint);
+SELECT pg_temp.expect('a crew you left shows how you stand with it and how to get back in',
+    (SELECT my_status || ' / ' || join_policy || ' / ' || member_count FROM fn_search_orgs('kzoo')), 'left / request / 3');
+RESET ROLE;
+UPDATE org SET is_listed = false WHERE slug = 'gus-crew';
+SET ROLE authenticated;
+SELECT pg_temp.expect('an unlisted crew is hidden from search…', (SELECT count(*) FROM fn_search_orgs('gus')), 0::bigint);
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('…except from its own members', (SELECT count(*) FROM fn_search_orgs('gus')), 1::bigint);
+RESET ROLE;
+UPDATE org SET is_listed = true WHERE slug = 'gus-crew';
+SET ROLE authenticated;
+
+-- Friends who ride with a crew: only friends who show that crew on their profile.
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('a crew shows how many of your friends ride with it',
+    (SELECT friends_in FROM fn_search_orgs('kzoo')), 1);
+SELECT pg_temp.as_rider(:A);
+SELECT fn_show_crew_on_profile((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'), false);
+SELECT pg_temp.as_rider(:G);
+SELECT pg_temp.expect('…not counting friends who keep that crew off their profile',
+    (SELECT friends_in FROM fn_search_orgs('kzoo')), 0);
+SELECT pg_temp.as_rider(:A);
+SELECT fn_show_crew_on_profile((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'), true);
+
+-- Asking to join alerts the admins; approval alerts the rider and clears the admins' alert.
+SELECT pg_temp.as_rider(:C);
+SELECT FROM fn_join_org((SELECT org_id FROM fn_search_orgs('kzoo')));
+SELECT pg_temp.expect('asking to join shows as requested', (SELECT my_status FROM fn_search_orgs('kzoo')), 'requested');
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('the crew''s owner gets an alert naming who asked',
+    (SELECT payload ->> 'handle' || ' → ' || (payload ->> 'name') FROM notification WHERE kind = 'org_join_request'), 'cole.12oclock → Kzoo Stunt Crew');
+SELECT pg_temp.as_rider(:B);
+SELECT pg_temp.expect('…members who aren''t admins don''t', (SELECT count(*) FROM notification WHERE kind = 'org_join_request'), 0::bigint);
+SELECT pg_temp.as_rider(:A);
+SELECT fn_review_join_request((SELECT org_id FROM org WHERE slug = 'kzoo-stunt'), (SELECT rider_id FROM ids WHERE handle = 'cole.12oclock'), true);
+SELECT pg_temp.expect('handling the request clears the admin''s alert', (SELECT count(*) FROM notification WHERE kind = 'org_join_request'), 0::bigint);
+SELECT pg_temp.as_rider(:C);
+SELECT pg_temp.expect('approved: the rider is told, and is a member',
+    (SELECT payload ->> 'name' FROM notification WHERE kind = 'org_join_approved' ORDER BY created_at DESC LIMIT 1) || ' / ' || (SELECT my_status FROM fn_search_orgs('kzoo')),
+    'Kzoo Stunt Crew / active');
+
+-- Invites alert the rider; joining clears it.
+SELECT pg_temp.as_rider(:G);
+SELECT FROM fn_invite_to_org((SELECT org_id FROM org WHERE slug = 'gus-crew'), (SELECT rider_id FROM ids WHERE handle = 'ace_wheelies'));
+SELECT pg_temp.as_rider(:A);
+SELECT pg_temp.expect('an invite reaches the rider as an alert', (SELECT payload ->> 'slug' FROM notification WHERE kind = 'org_invite'), 'gus-crew');
+SELECT FROM fn_join_org((SELECT org_id FROM org WHERE slug = 'gus-crew'));
+SELECT pg_temp.expect('…and joining clears it', (SELECT count(*) FROM notification WHERE kind = 'org_invite'), 0::bigint);
+
+-- A crew that banned you doesn't show up.
+RESET ROLE;
+UPDATE org_member SET status = 'banned'
+WHERE org_id = (SELECT org_id FROM org WHERE slug = 'kzoo-stunt') AND rider_id = (SELECT rider_id FROM ids WHERE handle = 'jay_new');
+SET ROLE authenticated;
+SELECT pg_temp.as_rider(:J);
+SELECT pg_temp.expect('a crew that banned you doesn''t show up in search', (SELECT count(*) FROM fn_search_orgs('kzoo')), 0::bigint);
+RESET ROLE;
+UPDATE org_member SET status = 'active'
+WHERE org_id = (SELECT org_id FROM org WHERE slug = 'kzoo-stunt') AND rider_id = (SELECT rider_id FROM ids WHERE handle = 'jay_new');
+SET ROLE authenticated;
+
+-- =============================================================================
 -- 15. LEDGER INTEGRITY (run last: it deliberately breaks the chain)
 -- =============================================================================
 SELECT pg_temp.expect('ledger chain verifies', (SELECT ok FROM fn_pbs_verify_ledger()), true);

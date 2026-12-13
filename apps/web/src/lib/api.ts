@@ -626,6 +626,19 @@ export function useOrgAction() {
   })
 }
 
+/** Find crews, clubs, shops, orgs, promoters (038). Nothing typed = the ones around your home area first. */
+export type OrgResult = { org_id: string; name: string; slug: string; org_type: string; bio: string | null; home_area: string | null
+  avatar_url: string | null; join_policy: 'open' | 'request' | 'invite_only'; member_count: number; friends_in: number; my_status: string | null }
+export function useSearchOrgs(query: string, type: string | null) {
+  const q = query.trim()
+  return useQuery({
+    queryKey: ['search-orgs', q.toLowerCase(), type],
+    enabled: q.length === 0 || q.replace(/^@/, '').length >= 2,
+    placeholderData: (previous) => previous,
+    queryFn: async () => ok(await supabase.rpc('fn_search_orgs', { p_query: q, p_type: type ?? undefined })) as OrgResult[]
+  })
+}
+
 // =============================================================================
 // Saved spots + lot permission (022)
 // =============================================================================
@@ -735,6 +748,7 @@ export function useSpotAction() {
 export type Notice = Tables<'notification'>
 /** The alerts the Me page knows how to show (see NoticeRow in pages/Me.tsx). */
 export const NOTICE_KINDS = ['spot_shared', 'spot_permission_expiring', 'event_report_due', 'event_role', 'feedback_update', 'moderator_note', 'privacy_update',
+  'org_join_request', 'org_join_approved', 'org_invite',
   'pbs_witnessed', 'pbs_stamped', 'pbs_challenged', 'pbs_challenge_ruled', 'pbs_migration_requested', 'pbs_migration_completed', 'pbs_migration_rejected']
 export const useNotifications = () =>
   useQuery({

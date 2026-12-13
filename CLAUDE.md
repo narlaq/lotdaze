@@ -94,7 +94,7 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL SCENARIO CHECKS PASSED
 ```
 
-## Status (2026-12-12)
+## Status (2026-12-13)
 - Done: 001–005 core (riders, connections, orgs, events, hidden locations, RSVP/waitlist, RLS);
   006 decorum (18+, lot permission, officials coordination, house-rules ack, after-event report);
   007 messaging (event/crew/DM, message requests, staged deletion, reports, moderator review);
@@ -176,7 +176,13 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   event puts "#Title" in the box (a "Links:" chip strip above shows what will become a card; ✕ removes it) and
   `toSendable` swaps names for tokens on send (`lib/tokens.ts`); same-named events get the day added.
   Brave desktop needs "Use Google services for push messaging" — the app says so (docs/notifications.md).
-  Scenario test: 503 checks.
+  038 finding crews: `fn_search_orgs(query, type)` — listed active crews (plus your own), never ones that banned you;
+  matches name / @slug / home area / bio (wildcards escaped); nothing typed = your home area first, then biggest;
+  `friends_in` counts only friends who show that crew on their profile. Trigger `tr_org_member_alerts`:
+  `org_join_request` to owners/admins (cleared once handled), `org_join_approved` to the rider, `org_invite` (cleared
+  on join/decline). App: People → Crews has search + kind chips, "Crews to check out", Join / Ask to join / Requested
+  (cancel) / Invite only; the three alerts on Me.
+  Scenario test: 521 checks.
   Branching (2026-11-29): develop / uat / main like Rec'd It; the existing Supabase project and
   lotdaze.recd-it.app are UAT; production comes later (docs/branching.md).
   CI stubs Supabase Storage tables (and pg_net + Vault, 036) in `ci_bootstrap.sql`. CI + deploy pipeline (token needs Database: Read — see README).
@@ -189,7 +195,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   hosting list + manage page (countdown, checklist, invites, updates, cancel, after-event report once
   started — `components/EventReport.tsx`; Hosting flags past events with no report and fades past / canceled cards) + edit, messages + thread (realtime, @/# chips, no forward/copy,
   report/delete, quote within the chat; fills the visible screen above the phone keyboard via visualViewport,
-  only the list scrolls; Enter sends / Shift+Enter new line on a computer, Enter = new line on a phone — `lib/composer.ts`), People tab (one search box: friends + riders by handle/name, requests, "you rode with", crews),
+  only the list scrolls; Enter sends / Shift+Enter new line on a computer, Enter = new line on a phone — `lib/composer.ts`), People tab (one search box: friends + riders by handle/name, requests, "you rode with", crews: search + join),
   my QR code + /add/:code, Privacy (circles, guest list, findable, blocked), tap a profile picture to see it bigger
   (`components/PhotoViewer.tsx`), me (profile picture, home city,
   garage bikes + one photo each, PBS count, theme, stats opt-out), route import (manage) + route map/GPX (event),
@@ -219,7 +225,7 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/scenario_test.sql    # ends with ALL S
   and spot Edit → Worker `/api/places` (`worker/places.ts`; signed-in only, 1-day cache) → Geoapify (secret
   `GEOAPIFY_KEY`; free 3,000/day, "Powered by Geoapify" link) with Photon as backup. Picking fills the address
   and the pin. Scaling options and costs are in the doc.
-- Not built yet in the app: video (links only for now), crew search/discovery, crew logos.
+- Not built yet in the app: video (links only for now), crew logos.
 - Designs: docs/connections.md (built in 015), docs/routes.md (step 1 built in 016; no planner — use
   Kurviger etc.), docs/media.md (phase 1 built in 016; video storage + `media` table later).
 - Next: Proper BoltStack — questions 1–7 in docs/boltstack-public.md (permanent address before printing QR
