@@ -3620,6 +3620,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"fn_search_orgs":
+{ Args: { "p_limit"?: number,"p_query"?: string,"p_type"?: string }; Returns: {
+              "avatar_url": string,"bio": string,"friends_in": number,"home_area": string,"join_policy": string,"member_count": number,"my_status": string,"name": string,"org_id": string,"org_type": string,"slug": string
+            }[]
+                           },
 "fn_search_places":
 { Args: { "p_limit"?: number,"p_query": string,"p_state"?: string }; Returns: {
               "label": string,"name": string,"place_id": number,"state": string

@@ -217,7 +217,8 @@ function StaffLinks() {
 function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
   const p = (n.payload ?? {}) as { spot_id?: string; spot_name?: string; days?: number; expires_on?: string; event_id?: string; title?: string
     role?: string; status?: string; note?: string; excerpt?: string; award_id?: string; accomplishment?: string; serial?: string
-    witness_count?: number; witnesses_required?: number; stage?: string; outcome?: string; ruling?: string; side?: string; direction?: string }
+    witness_count?: number; witnesses_required?: number; stage?: string; outcome?: string; ruling?: string; side?: string; direction?: string
+    handle?: string; name?: string; slug?: string }
   const what = <b>{p.accomplishment}</b>
   let text: ReactNode
   let to = '/me/boltstack'
@@ -229,6 +230,9 @@ function NoticeRow({ n, onDone }: { n: Notice; onDone: () => void }) {
     case 'event_role': text = <>You’re <b>{jobLabel(p.role ?? '')}</b> at <b>{p.title}</b>.</>; to = `/e/${p.event_id}`; break
     case 'feedback_update': text = <>Your feedback (“{p.excerpt}”) is now <b>{FEEDBACK_STATUS[p.status ?? ''] ?? p.status}</b>{p.note ? <>: {p.note}</> : '.'}</>
       to = '/me/feedback'; break
+    case 'org_join_request': text = <><b>@{p.handle}</b> asked to join <b>{p.name}</b>. Approve or decline on the crew page.</>; to = `/c/${p.slug}`; break
+    case 'org_join_approved': text = <>You’re in — <b>{p.name}</b> approved your request.</>; to = `/c/${p.slug}`; break
+    case 'org_invite': text = <><b>{p.name}</b> invited you to join.</>; to = `/c/${p.slug}`; break
     case 'privacy_update': text = <>Riders can now find you by searching your handle on the People tab. Rather not? Turn off <b>Let riders find me</b> in Privacy.</>
       to = '/me/privacy'; break
     case 'moderator_note': text = <>A note from the LotDaze moderators: <b>{p.note}</b></>; to = '/me'; break
