@@ -111,6 +111,7 @@ Reads, writes and calls are found by reading each function's text: close, not pe
 | [fn_rider_propers](#publicfn_rider_propers) | anon, authenticated |  |  |
 | [fn_rode_with_suggestions](#publicfn_rode_with_suggestions) | authenticated |  | yes |
 | [fn_save_spot](#publicfn_save_spot) | authenticated | spot | yes |
+| [fn_search_orgs](#publicfn_search_orgs) | authenticated |  | yes |
 | [fn_search_places](#publicfn_search_places) | anon, authenticated |  | yes |
 | [fn_search_riders](#publicfn_search_riders) | authenticated |  | yes |
 | [fn_send_feedback](#publicfn_send_feedback) | authenticated | feedback | yes |
@@ -1450,6 +1451,18 @@ plpgsql · security definer (runs with the owner's rights) · volatile · callab
 **Updates:** [public.spot](spots.md#publicspot) (`address`, `latitude`, `longitude`, `name`, `notes`, `spot_kind`)
 
 **Calls:** [private.fn_can_manage_spot](functions-private.md#privatefn_can_manage_spot), [private.fn_org_role](functions-private.md#privatefn_org_role), [private.fn_require_me](functions-private.md#privatefn_require_me)
+
+## public.fn_search_orgs
+
+- `fn_search_orgs(p_query text, p_type text, p_limit integer)` → `TABLE(org_id uuid, name text, slug text, org_type text, bio text, home_area text, avatar_url text, join_policy text, member_count integer, friends_in integer, my_status text)`
+
+sql · security definer (runs with the owner's rights) · stable · callable by authenticated · created in `038_crew_discovery`
+
+**Used by the app:** `apps/web/src/lib/api.ts`
+
+**Reads:** [public.org](crews.md#publicorg), [public.org_member](crews.md#publicorg_member), [public.rider](riders.md#publicrider)
+
+**Calls:** [private.fn_are_friends](functions-private.md#privatefn_are_friends), [private.fn_org_member_count](functions-private.md#privatefn_org_member_count), [private.fn_require_me](functions-private.md#privatefn_require_me)
 
 ## public.fn_search_places
 
