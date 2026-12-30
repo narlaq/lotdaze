@@ -1,7 +1,8 @@
 # LotDaze — working notes for Claude
 
 Meet-up coordination app for stunt riders and bike life (lot days, ride outs, shows, hang outs).
-**Read `docs/concept.md` first** — the why (a proving ground that stunt riding done right gets
+**New Claude account? Read `docs/history/2026-12-29-handoff.md` first** (setup, open items, workflow,
+secrets inventory). Then `docs/concept.md` — the why (a proving ground that stunt riding done right gets
 accepted, like skateboarding did), the four pillars, and the Proper BoltStack partnership.
 "LotDaze" is the adopted name (2026-11-29). Owner: Lucas (narlaq). Sister project: narlaq/Rec-d-It — same
 architecture and conventions; borrow from it freely (e.g. its messaging design for event chat).
@@ -88,6 +89,7 @@ Change them with an UPDATE in a new migration, or (app admins) in the app's data
 editor changes live only in that database, so mirror any that production needs in a migration.
 
 ## Running tests locally
+`scripts/test-db.sh` does all of this against any Postgres you point it at (PGHOST/PGPORT/PGUSER):
 ```bash
 psql -v ON_ERROR_STOP=1 -f supabase/tests/ci_bootstrap.sql     # fresh, empty database
 for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
